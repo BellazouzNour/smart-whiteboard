@@ -1,0 +1,5 @@
+# Runtime dependencies. Python >= 3.10 (we use the `X | None` syntax).
+numpy>=1.26          # all core image processing and geometry
+opencv-python>=4.9   # camera capture, window display, imread/imwrite ONLY (justify any other use)
+pynput>=1.7          # global keyboard listener (needed for the remote with the projector)
+PyYAML>=6.0          # config/default.yaml

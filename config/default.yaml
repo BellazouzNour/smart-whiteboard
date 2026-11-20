@@ -1,0 +1,27 @@
+# Default configuration. Do NOT edit for your own machine:
+# copy to config/local.yaml (git-ignored) and override what you need.
+
+mode: dev                 # dev = mouse + keyboard + normal window | demo = camera + remote + projector
+
+board:
+  width: 1280             # board units = pixels of the rendered interface
+  height: 720
+
+camera:
+  source: 0               # device index, or path to a recorded video
+  width: 1280
+  height: 720
+  fps: 30
+
+detector:
+  color: red              # red | green  (laser colour)
+
+input:
+  backend: keyboard       # keyboard (dev) | remote (final)
+  left_click_key: n       # dev keys; replace with the real remote codes (docs/remote_keycodes.md)
+  right_click_key: p
+
+render:
+  window_name: Smart Whiteboard
+  fullscreen: false
+  monitor_index: 0        # projector monitor in demo mode

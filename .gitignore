@@ -1,0 +1,42 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+
+# --- Editors / OS ---
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# --- Hardware-specific data (each machine / room is different) ---
+data/calibration/*
+!data/calibration/.gitkeep
+data/recordings/*
+!data/recordings/.gitkeep
+*.mp4
+*.avi
+*.mkv
+
+# --- Local config overrides ---
+config/local.yaml
+
+# --- Report build files (keep only the final PDF in docs/report/) ---
+*.aux
+*.log
+*.synctex.gz
+
+# --- Submission archive ---
+*.zip
