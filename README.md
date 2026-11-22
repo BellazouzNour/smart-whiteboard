@@ -1,6 +1,6 @@
 # Smart Interactive Whiteboard
 
-Camera-based interactive whiteboard: a laser pointer and a two-button presentation remote
+Camera-based interactive whiteboard: the user's hand (tracked by the camera, used as a virtual mouse) and a two-button presentation remote
 control projected teaching content (menus, free drawing, image display and zoom, lesson pages).
 
 *USTHB, Computer Science, Computer Vision project 2026-2027 (Python + NumPy). Teacher: Dr. ABADA Lyes.*
@@ -8,7 +8,7 @@ control projected teaching content (menus, free drawing, image display and zoom,
 ## How it works
 
 ```
-Camera frame -> Laser detection -> Image -> board coordinates -> Remote key event -> Click at pointer -> Update projected interface
+Camera frame -> Hand tracking -> Image -> board coordinates -> Remote key event -> Click at pointer -> Update projected interface
    (01)            (02)                 (03 + 04)                    (05)                 (05 + 08)            (06, 07, 09, 10)
 ```
 
@@ -21,7 +21,7 @@ Each person owns a group of **related** subsystems. Replace the names below.
 
 | Person | Role | Subsystems |
 |--------|------|-----------|
-| `<Name 1>` | Perception | 01 camera, 02 detection |
+| `<Name 1>` | Perception | 01 camera, 02 hand tracking |
 | `<Name 2>` | Geometry | 03 calibration, 04 mapping |
 | `<Name 3>` | Interaction + integration | 05 input, 06 drawing, 10 app |
 | `<Name 4>` | Interface + content | 07 rendering, 08 ui, 09 content |
@@ -50,18 +50,19 @@ smart-whiteboard/
 ## Quick start
 
 ```bash
-python -m venv .venv
+python -m venv .venv                 # Python 3.11 or 3.12 recommended (MediaPipe wheels)
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
+pip install -e .                     # makes `whiteboard` importable (src layout)
 pytest                               # run the tests
-python -m whiteboard                 # start the app (dev mode by default)
+python -m whiteboard                 # start the app (works once subsystem 10 exports main())
 ```
 
 ## Run modes
 
 | | `dev` (first phase) | `demo` (final) |
 |---|---|---|
-| Pointer | mouse (or recorded video) | laser seen by the camera |
+| Pointer | mouse (or recorded video) | hand tracked by the camera |
 | Clicks | two keyboard keys (`n` / `p`) | two remote buttons |
 | Output | normal window | projector, fullscreen |
 | Calibration | skipped (identity mapping) | required |
@@ -73,7 +74,7 @@ Switch with `mode:` in `config/default.yaml` (or `config/local.yaml`).
 | # | Subsystem | Owner role | Spec |
 |---|-----------|-----------|------|
 | 01 | Camera acquisition | Perception | [01_camera.md](docs/subsystems/01_camera.md) |
-| 02 | Laser detection | Perception | [02_detection.md](docs/subsystems/02_detection.md) |
+| 02 | Hand tracking | Perception | [02_hand_tracking.md](docs/subsystems/02_hand_tracking.md) |
 | 03 | Calibration | Geometry | [03_calibration.md](docs/subsystems/03_calibration.md) |
 | 04 | Mapping and pointer tracking | Geometry | [04_mapping.md](docs/subsystems/04_mapping.md) |
 | 05 | Input (remote / keyboard) | Interaction | [05_input.md](docs/subsystems/05_input.md) |
@@ -94,7 +95,7 @@ Switch with `mode:` in `config/default.yaml` (or `config/local.yaml`).
 ## Demo checklist (from the project statement)
 
 - [ ] Calibration
-- [ ] Pointer tracking (laser)
+- [ ] Pointer tracking (hand)
 - [ ] Both remote buttons (left / right click)
 - [ ] Menu navigation (main menu + at least one submenu)
 - [ ] Free drawing (clear, at least 2 colours or thicknesses)

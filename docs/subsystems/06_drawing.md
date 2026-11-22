@@ -3,7 +3,7 @@
 ## Responsibility
 
 Hold the drawing canvas: strokes, pen colour and thickness, clear and undo. Drawing primitives (line, disk) are
-implemented with NumPy. The pointer position (from the laser) feeds the strokes.
+implemented with NumPy. The pointer position (from the hand) feeds the strokes.
 
 Owner: **Interaction** | Package: `src/whiteboard/drawing/` | Depends on: `common` | Used by: `app`, `rendering`
 
@@ -45,6 +45,10 @@ def draw_disk(image: NDArray[np.uint8], center: tuple[int, int], radius: int,
 - [ ] Strokes stored as point lists so undo and redraw are possible
 - [ ] Open decision to settle with the Interface owner: what starts/stops a stroke (proposal: left click toggles pen down/up)
 - [ ] Drawing region limited to the board area (not over the menu)
+
+## Dev vs demo
+
+Identical in both modes. It only receives points and returns an image.
 
 ## Algorithm
 

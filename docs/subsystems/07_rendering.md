@@ -17,7 +17,7 @@ class RenderConfig:
     monitor_index: int = 0                       # projector monitor
     pointer_radius: int = 10
     pointer_color: tuple[int, int, int] = (0, 255, 255)
-    background: tuple[int, int, int] = (20, 20, 20)   # dark helps laser detection
+    background: tuple[int, int, int] = (20, 20, 20)   # dark reduces glare on the board
 
 @dataclass
 class Scene:
@@ -42,10 +42,14 @@ def draw_pointer(frame: NDArray[np.uint8], xy: tuple[float, float], visible: boo
 ## Requirements
 
 - [ ] Output resolution equals `BoardSpec` so board coordinates equal interface pixels
-- [ ] Visible pointer, with a different look when the laser is lost
+- [ ] Visible pointer, with a different look when the hand is lost
 - [ ] Fullscreen on a chosen monitor (projector) toggled from config
 - [ ] Text drawing for menus (justify `cv2.putText` or implement a simple font)
 - [ ] Optional debug overlay (fps, pointer coordinates), off by default
+
+## Dev vs demo
+
+Same class in both modes. Only the config changes: `fullscreen` and `monitor_index` (projector) in `demo`.
 
 ## Algorithm
 

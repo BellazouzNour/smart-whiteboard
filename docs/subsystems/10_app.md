@@ -16,7 +16,7 @@ class AppConfig:
     mode: str = "dev"                           # "dev" | "demo"
     board: BoardSpec = BoardSpec()
     camera: CameraConfig = CameraConfig()
-    detector: DetectorConfig = DetectorConfig()
+    hand_tracker: HandTrackerConfig = HandTrackerConfig()
     filter: FilterConfig = FilterConfig()
     bindings: KeyBindings = KeyBindings()
     render: RenderConfig = RenderConfig()
@@ -39,9 +39,9 @@ class MousePointerSource:                       # dev: pointer = mouse over the 
     def __init__(self, window_name: str, board: BoardSpec) -> None: ...
     def sample(self) -> PointerSample: ...
 
-class CameraPointerSource:                      # demo: camera -> detection -> mapping
-    def __init__(self, source: FrameSource, detector: LaserDetector,
-                 tracker: PointerTracker) -> None: ...
+class CameraPointerSource:                      # demo: camera -> hand tracking -> mapping
+    def __init__(self, source: FrameSource, hand_tracker: HandTracker,
+                 pointer_tracker: PointerTracker) -> None: ...
     def sample(self) -> PointerSample: ...
 
 class Application:
@@ -64,6 +64,10 @@ def main() -> None: ...
 - [ ] Calibration screen reachable from the menu, last calibration reloaded at start
 - [ ] Always-available home and reset actions; no crash when the pointer is lost
 - [ ] Action names documented in one table (shared with `ui`)
+
+## Dev vs demo
+
+The only place where the mode is read. At start-up `Application` builds `MousePointerSource` + `WindowKeyboardInput` in `dev`, or `CameraPointerSource` + `GlobalKeyListener` in `demo`. The loop `step()` is the same in both.
 
 ## Algorithm
 

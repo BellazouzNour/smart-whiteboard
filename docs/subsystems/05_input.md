@@ -49,6 +49,10 @@ class ClickGenerator:
 - [ ] Debounce / auto-repeat handling
 - [ ] Switching dev keys -> remote codes is a config change only, no code edit
 
+## Dev vs demo
+
+Both modes, two implementations: `WindowKeyboardInput` in `dev` (keys read from the display window), `GlobalKeyListener` in `demo` (remote, works without window focus). `app` picks one at start-up; `ClickGenerator` is the same in both.
+
 ## Algorithm
 
 _TODO (owner): describe the calculations step by step, with formulas or short code snippets._

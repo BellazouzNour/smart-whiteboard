@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-Produce timestamped BGR frames from a webcam, a recorded video file, or a synthetic generator, behind one common
+Produce timestamped BGR frames from a webcam or a recorded video file, behind one common
 interface so the rest of the pipeline never knows the source.
 
 Owner: **Perception** | Package: `src/whiteboard/camera/` | Depends on: `common` | Used by: `app`
@@ -33,12 +33,6 @@ class OpenCVCamera:                  # webcam or video file
     def __init__(self, config: CameraConfig | None = None) -> None: ...
     def read(self) -> Frame | None: ...
     def release(self) -> None: ...
-
-class SyntheticSource:               # moving bright dot on a dark background, for tests
-    def __init__(self, width: int = 1280, height: int = 720,
-                 path: Callable[[int], tuple[float, float]] | None = None) -> None: ...
-    def read(self) -> Frame | None: ...
-    def release(self) -> None: ...
 ```
 
 ## Requirements
@@ -46,8 +40,12 @@ class SyntheticSource:               # moving bright dot on a dark background, f
 - [ ] Open a webcam by index and a video file by path with the same class
 - [ ] Fixed resolution and fps requested; actual values read back and logged
 - [ ] Fail with a clear error if the device cannot be opened
-- [ ] `SyntheticSource` gives known dot positions so detection and mapping can be tested without hardware
-- [ ] Record a short video helper (`scripts/`) to share laser recordings with the team (`data/recordings/`)
+- [ ] A recorded video plays through `OpenCVCamera` exactly like a webcam, so tests are repeatable without hardware
+- [ ] Record a short video helper (`scripts/`) to share hand recordings (a hand pointing at the board) with the team (`data/recordings/`)
+
+## Dev vs demo
+
+Used in `demo` only. In `dev` there is no camera (the mouse is the pointer). For tests without hardware use a recorded video through `OpenCVCamera`.
 
 ## Algorithm
 

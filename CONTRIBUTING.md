@@ -9,15 +9,16 @@ Four people, ten subsystems, three weeks. These rules keep us fast and avoid mer
 2. **Changing an interface = update the spec first** (small PR), then tell the team, then change the code.
 3. **Everything must run in `dev` mode** (mouse + 2 keyboard keys + normal window). No camera, no projector,
    no remote needed to test your work.
-4. **Implement the basics ourselves.** Thresholding, filtering, centroid, homography, line drawing and
-   resizing are written with NumPy. Any OpenCV function used for processing or geometry must be listed in the
-   "Predefined functions" table of the subsystem spec, with the reason. We must be able to explain it at the demo.
+4. **Implement the basics ourselves.** Smoothing, homography, line drawing and resizing are written with NumPy.
+   Hand tracking uses a library (MediaPipe), as allowed by the teacher. Any library or OpenCV function used for
+   processing or geometry must be listed in the "Predefined functions" table of the subsystem spec, with the
+   reason. We must be able to explain it at the demo.
 
 ## 2. Git workflow
 
 - `main` is always runnable. Never push directly to `main`.
-- One branch per task: `<subsystem>/<short-description>`, e.g. `detection/hsv-threshold`.
-- Small commits, imperative messages: `detection: add median filter`.
+- One branch per task: `<subsystem>/<short-description>`, e.g. `mapping/ema-filter`.
+- Small commits, imperative messages: `mapping: add ema filter`.
 - Open a Pull Request, have **one other member** review it, then squash-merge.
 - Rebase on `main` before opening the PR. Merge `main` into your branch daily during integration phases.
 
@@ -33,7 +34,7 @@ Four people, ten subsystems, three weeks. These rules keep us fast and avoid mer
 
 - `pytest` from the repository root. Tests live in `tests/` and mirror `src/whiteboard/`.
 - Every algorithm gets at least: one normal case, one edge case, one failure case.
-- Tests must not need hardware. Use synthetic images and recorded videos.
+- Tests must not need hardware. Use recorded videos and hand-made stubs instead of the camera.
 
 ## 5. Per-subsystem definition of done
 

@@ -1,7 +1,7 @@
 ## What does this PR do?
 
 ## Subsystem(s) touched
-- [ ] 01 camera  - [ ] 02 detection  - [ ] 03 calibration  - [ ] 04 mapping  - [ ] 05 input
+- [ ] 01 camera  - [ ] 02 hand tracking  - [ ] 03 calibration  - [ ] 04 mapping  - [ ] 05 input
 - [ ] 06 drawing - [ ] 07 rendering  - [ ] 08 ui           - [ ] 09 content  - [ ] 10 app
 
 ## Checklist

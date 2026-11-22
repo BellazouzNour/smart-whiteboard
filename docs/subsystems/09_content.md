@@ -42,7 +42,7 @@ class Lesson:
 @dataclass
 class DraggableObject:
     id: str
-    rect: Rect                                  # from the ui package spec, or its own copy in common
+    rect: Rect                                  # whiteboard.common.types.Rect
     def contains(self, xy: tuple[float, float]) -> bool: ...
     def move_to(self, xy: tuple[float, float]) -> None: ...
 
@@ -52,8 +52,7 @@ class ObjectLayer:
     def render(self, frame: NDArray[np.uint8]) -> None: ...
 ```
 
-Note: `Rect` is needed by both `ui` and `content`. Move it to `common/types.py` in Phase 0 so the two packages
-stay independent.
+Note: `Rect` lives in `whiteboard.common.types` (shared with `ui`), so the two packages stay independent.
 
 ## Requirements
 
@@ -62,6 +61,10 @@ stay independent.
 - [ ] A short, coherent lesson sequence: menu, text page, image page, drawing/annotation, navigation (needed for the demo)
 - [ ] Draggable object (pick on click, move with the pointer, drop on next click)
 - [ ] Sample images and lesson content stored in `assets/`
+
+## Dev vs demo
+
+Identical in both modes.
 
 ## Algorithm
 

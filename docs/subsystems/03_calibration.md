@@ -50,6 +50,10 @@ def load_calibration(path: str) -> CalibrationResult: ...
 - [ ] Clear error on degenerate input (collinear corners, wrong order)
 - [ ] Explain the coordinate systems and the mapping in the report
 
+## Dev vs demo
+
+Used in `demo` only. In `dev` there is no calibration: the mouse already gives board coordinates. Develop it from a still photo of the board and synthetic homographies.
+
 ## Algorithm
 
 _TODO (owner): describe the calculations step by step, with formulas or short code snippets._
