@@ -1,5 +1,6 @@
 import sys
 import time
+
 import cv2
 
 sys.path.insert(0, "src")     # lets Python find the whiteboard package
