@@ -12,30 +12,45 @@ Owner: **Interaction** | Package: `src/whiteboard/drawing/` | Depends on: `commo
 ```python
 @dataclass(frozen=True)
 class Pen:
-    color_bgr: tuple[int, int, int] = (0, 0, 255)
-    thickness: int = 4
+    color_bgr: tuple[int, int, int] = (0, 0, 255)   # BGR order, like OpenCV: this is red
+    thickness: int = 4                              # pixels (drawn width = 2 * (thickness // 2) + 1)
 
-PEN_PRESETS: dict[str, Pen]          # at least 2 colours or 2 thicknesses
+PEN_PRESETS: dict[str, Pen]               # "red", "blue", "green", "white" (thickness 4): action "pen:<name>"
+THICKNESS_PRESETS: dict[str, int]         # "thin" 2, "medium" 4, "thick" 10: action "thickness:<name>"
 
 class Canvas:
     def __init__(self, width: int, height: int,
                  background: tuple[int, int, int] = (0, 0, 0)) -> None: ...
-    def begin_stroke(self, pen: Pen, xy: tuple[float, float]) -> None: ...
-    def add_point(self, xy: tuple[float, float]) -> None: ...
-    def end_stroke(self) -> None: ...
+
+    def begin_stroke(self, pen: Pen, xy: tuple[float, float]) -> None:
+        """Pen down. Finishes a stroke already in progress. A single click leaves a dot."""
+
+    def add_point(self, xy: tuple[float, float]) -> None:
+        """Extend the current stroke (only the last segment is drawn). Ignored when the pen is up."""
+
+    def end_stroke(self) -> None:
+        """Pen up."""
+
     def clear(self) -> None: ...
-    def undo(self) -> None: ...
+
+    def undo(self) -> None:
+        """Cancel the stroke in progress if any, otherwise remove the last finished stroke,
+        then redraw everything from the stored points. Does nothing on an empty canvas."""
+
     @property
     def is_drawing(self) -> bool: ...
-    def render(self) -> NDArray[np.uint8]:      # (H, W, 3), BGR
-        ...
 
-def draw_line(image: NDArray[np.uint8], p0: tuple[int, int], p1: tuple[int, int],
+    def render(self) -> NDArray[np.uint8]:
+        """(H, W, 3) BGR image. A copy: callers can modify it without damaging the canvas."""
+
+def draw_line(image: NDArray[np.uint8], p0: tuple[float, float], p1: tuple[float, float],
               color: tuple[int, int, int], thickness: int) -> None:
-    """Bresenham-style line, in place."""
+    """DDA line (one pixel per step on the longer axis, vectorised with NumPy).
+    Both endpoints included, clipped at the image borders, drawn in place."""
 
-def draw_disk(image: NDArray[np.uint8], center: tuple[int, int], radius: int,
-              color: tuple[int, int, int]) -> None: ...
+def draw_disk(image: NDArray[np.uint8], center: tuple[float, float], radius: int,
+              color: tuple[int, int, int]) -> None:
+    """Filled disk, clipped at the image borders, drawn in place."""
 ```
 
 ## Requirements
