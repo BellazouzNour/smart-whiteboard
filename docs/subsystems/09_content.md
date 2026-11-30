@@ -12,8 +12,13 @@ Owner: **Interface** | Package: `src/whiteboard/content/` | Depends on: `common`
 
 ```python
 class ImageViewer:
-    def __init__(self, board: BoardSpec) -> None: ...
+    def __init__(self, board: BoardSpec, config: ViewerConfig | None = None) -> None: ...   # NEW optional arg
     def load(self, path: str) -> None: ...
+    def set_image(self, image: NDArray[np.uint8]) -> None: ...                # NEW: image already in memory
+    has_image: bool                                                           # NEW (property)
+    zoom: float                                                               # NEW (property), 1.0 = fitted
+    scale: float                                                              # NEW (property), board px per image px
+    def image_xy_at(self, board_xy: tuple[float, float]) -> tuple[float, float] | None: ...   # NEW
     def zoom_in(self, center: tuple[float, float] | None = None) -> None: ...
     def zoom_out(self, center: tuple[float, float] | None = None) -> None: ...
     def pan(self, dx: float, dy: float) -> None: ...
@@ -21,23 +26,46 @@ class ImageViewer:
     def render(self) -> NDArray[np.uint8]:      # (board.height, board.width, 3)
         ...
 
+@dataclass(frozen=True)
+class ViewerConfig:                                                           # NEW
+    zoom_step: float = 1.5; max_zoom: float = 8.0
+    background: tuple[int, int, int] = (20, 20, 20); method: str = "bilinear"
+
 def resize(image: NDArray[np.uint8], size: tuple[int, int],
            method: str = "bilinear") -> NDArray[np.uint8]:
-    """Our own resize ("nearest" | "bilinear")."""
+    """Our own resize ("nearest" | "bilinear"). size = (width, height)."""
 
-@dataclass
+@dataclass(frozen=True)
 class LessonPage:
     title: str
-    kind: str                                   # "text" | "image" | "draw"
-    content: str                                # text, or image path
-    
+    kind: str                                   # "text" | "image" | "draw" (ValueError otherwise)
+    content: str                                # text, image path (relative to assets/ or absolute), or instruction
+
 class Lesson:
-    def __init__(self, pages: list[LessonPage]) -> None: ...
-    def next(self) -> LessonPage: ...
-    def previous(self) -> LessonPage: ...
-    def goto(self, index: int) -> LessonPage: ...
+    def __init__(self, pages: list[LessonPage], title: str = "") -> None: ...   # NEW optional title; ValueError if empty
+    def next(self) -> LessonPage: ...           # stops on the last page (no wrap-around)
+    def previous(self) -> LessonPage: ...       # stops on the first page
+    def goto(self, index: int) -> LessonPage: ...    # IndexError if the page does not exist
+    def restart(self) -> LessonPage: ...        # NEW
+    index: int; count: int; at_start: bool; at_end: bool; pages: list[LessonPage]   # NEW (properties)
     @property
     def current(self) -> LessonPage: ...
+    @classmethod
+    def from_file(cls, path: str | Path) -> "Lesson": ...      # NEW: JSON, see "Lesson file format"
+
+@dataclass(frozen=True)
+class LessonStyle:                                               # NEW: sizes and colors of the pages
+    ...
+
+class LessonRenderer:                                            # NEW: draws the current page
+    def __init__(self, board: BoardSpec, assets_dir: str | Path | None = None,
+                 style: LessonStyle | None = None, viewer_config: ViewerConfig | None = None) -> None: ...
+    viewer: ImageViewer                         # the viewer used by image pages (app may zoom / pan it)
+    draw_area: Rect                             # drawing area of "draw" pages
+    def render(self, lesson: Lesson) -> NDArray[np.uint8]:     # (board.height, board.width, 3), read-only
+        ...
+
+def wrap_text(text: str, max_width: int, scale: float, thickness: int = 2) -> list[str]: ...   # NEW
 
 @dataclass
 class DraggableObject:
@@ -54,13 +82,47 @@ class ObjectLayer:
 
 Note: `Rect` lives in `whiteboard.common.types` (shared with `ui`), so the two packages stay independent.
 
+> **Status.** Implemented so far: `ImageViewer`, `resize` (image and zoom), and the lesson (`LessonPage`, `Lesson`,
+> `LessonRenderer`, a complete French lesson on Pythagoras in `assets/lessons/pythagore.json`).
+> `DraggableObject` and `ObjectLayer` are **not implemented yet** (next step).
+> **Interface changes to validate with the team** (marked NEW): `ViewerConfig`, `set_image`, `has_image`, `zoom`,
+> `scale`, `image_xy_at`, `Lesson.title / restart / from_file / index / count / at_start / at_end / pages`,
+> `LessonStyle`, `LessonRenderer`, `wrap_text`. All additions have defaults or are read-only, so code written
+> against the previous interface keeps working.
+>
+> **How `app` (10) uses it.** The zoom actions emitted by the menu (`zoom:in`, `zoom:out`, `zoom:reset`, see spec 08)
+> map to `viewer.zoom_in(pointer)`, `viewer.zoom_out(pointer)` and `viewer.reset_view()`. On the lesson screen the
+> presentation remote is the navigation: **left click (Next) calls `lesson.next()`, right click (Previous) calls
+> `lesson.previous()`**; the page is drawn with `lesson_renderer.render(lesson)` as a layer of the `Scene`. On a
+> `draw` page, the drawing subsystem (06) draws on top of that frame, inside `lesson_renderer.draw_area` (our proposal:
+> to agree with the owner of 06). `lesson.restart()` is for the Reset action.
+
 ## Requirements
 
-- [ ] Load and display an image fitted to the board, zoom in/out around a point, return to the original view
-- [ ] Zoom without leaving the image bounds; keep image quality acceptable (bilinear resize)
-- [ ] A short, coherent lesson sequence: menu, text page, image page, drawing/annotation, navigation (needed for the demo)
+- [x] Load and display an image fitted to the board, zoom in/out around a point, return to the original view
+- [x] Zoom without leaving the image bounds; keep image quality acceptable (bilinear resize)
+- [x] A short, coherent lesson sequence: menu, text page, image page, drawing/annotation, navigation (needed for the demo)
 - [ ] Draggable object (pick on click, move with the pointer, drop on next click)
-- [ ] Sample images and lesson content stored in `assets/`
+- [x] Sample images and lesson content stored in `assets/`: `assets/lessons/pythagore.json` (9 pages, in French),
+      `assets/images/pythagore_*.png` (generated by `scripts/make_lesson_assets.py`, our own figures, no copyright
+      issue) and a generic test image `assets/images/sample_diagram.png` (`scripts/make_sample_assets.py`)
+- [x] French text with accents on every OpenCV version (see spec 07)
+
+## What each remote click does (proposal for `app` (10))
+
+The remote has two buttons: **Next = left click**, **Previous = right click**, at the pointer position (`dev` keys: `n`
+and `p`). The other keys of our demos are test shortcuts. `app` offers a click first to the toolbar (Home, Reset), then
+to the menu if visible, then to the current screen:
+
+| Screen | Left click | Right click | Call |
+|--------|------------|-------------|------|
+| Menu and submenus | activate the button | back one level | `ui` (08) |
+| Image screen (menu hidden) | zoom in at the pointer | zoom out at the pointer | `viewer.zoom_in(pointer)`, `viewer.zoom_out(pointer)` |
+| Lesson page | next page | previous page | `lesson.next()`, `lesson.previous()`, then `lesson_renderer.render(lesson)` |
+| Reset (toolbar) | restart the lesson and the view | - | `lesson.restart()`, `viewer.reset_view()` |
+
+Open questions: zoom on a lesson image page (the clicks already change page), and panning with two buttons (a menu
+button can only zoom at the board center).
 
 ## Dev vs demo
 
@@ -68,34 +130,155 @@ Identical in both modes.
 
 ## Algorithm
 
-_TODO (owner): describe the calculations step by step, with formulas or short code snippets._
+### Image and zoom (implemented)
+
+**Fit.** The board is `bw x bh` and the image `iw x ih`. The fitted scale is `fit = min(bw / iw, bh / ih)` (the
+whole image is visible, ratio kept; the rest of the board is background). The zoom multiplies it:
+`scale = fit * zoom` board pixels per image pixel, with `zoom` in `[1, max_zoom]`.
+
+**View state.** The view is the image coordinates `origin = (ox, oy)` of the top-left pixel of the board. A board point
+`b` shows the image point `origin + b / scale`. Visible size in image pixels: `bw / scale` by `bh / scale`.
+
+**Zoom around a point.** To zoom around the board point `c`, the image point under it must not move:
+`p = origin + c / scale_old`, then `origin_new = p - c / scale_new`. `zoom_in` multiplies the zoom by `zoom_step`
+(default 1.5), `zoom_out` divides it; the result is clamped to `[1, max_zoom]`. A center outside the board is clamped
+to the board. Without an argument the center is the middle of the board.
+
+**Staying inside the image (`_clamp`).** Along each axis, if the visible size is smaller than the image, the origin is
+clamped to `[0, image_size - visible_size]` (never shows outside). Otherwise (the image is smaller than the board
+along that axis, as in the fitted view) the image is centered: `origin = (image_size - visible_size) / 2`, which is
+negative and produces the bars around the image. At `zoom = 1` the long axis exactly fills the board.
+
+**Pan.** `pan(dx, dy)` drags the image by `(dx, dy)` board pixels: `origin -= (dx, dy) / scale`, then clamped.
+
+**Rendering.** For each board column `u` the source position is `x = ox + (u + 0.5) / scale` (same for rows). Columns
+and rows with `0 <= x <= iw` fall on the image; the others stay background. Those are resampled from the original
+image with `sample` (below) and pasted into a background-filled frame. The frame is cached until the view changes.
+
+**Resampling (`resize`, `sample`).** Pixel-center convention: output pixel `u` reads the source position
+`(u + 0.5) * src_size / out_size - 0.5`; positions are clamped to the image border. `nearest` takes the closest source
+pixel (`floor(x + 0.5)`). `bilinear` takes the 4 neighbours: with `x0 = floor(x)`, `fx = x - x0`,
+`out = (1 - fy) * ((1 - fx) * p00 + fx * p10) + fy * ((1 - fx) * p01 + fx * p11)`. It is computed in two passes
+(horizontal on the needed source rows, then vertical), which is much cheaper than four full gathers. A 1:1 resize
+returns exactly the same image. Limit: no pre-filtering, so shrinking an image by more than about 2x looks harsh;
+sample images should be close to the board resolution.
+
+### Lesson (implemented)
+
+**Pages and navigation.** A lesson is a non-empty list of pages and a current index. `next()` and `previous()` stop at
+the ends (no wrap-around: an extra click on the last page must not jump back to the start by accident). `goto` raises
+`IndexError` for a page that does not exist and keeps the current page.
+
+**Lesson file format (JSON, UTF-8).** `{"title": "...", "pages": [{"title": "...", "kind": "text", "content": ...}]}`
+where `content` is a string or a list of lines. A malformed file raises `ValueError` that names the page.
+
+**Text pages.** One paragraph per line. `> formula` makes a highlighted formula (consecutive formula lines share one
+box), `- item` a bullet, an empty line a vertical gap, anything else a normal paragraph. Paragraphs are wrapped by
+`wrap_text`: words are added to the line while `text_size(line + word) <= max_width`, otherwise a new line starts (a
+word wider than the line gets its own line). If all blocks together are taller than the page, the text size is
+reduced by 0.05 steps, down to a minimum, until it fits.
+
+**Image pages.** The image is shown by the `ImageViewer` (so zoom and pan work on lesson images). A semi-transparent
+title bar and the page number are drawn on a **copy** of the viewer's frame (the cached frame is never modified).
+Going to another image loads it and resets the zoom; redrawing the same page keeps the zoom.
+
+**Draw pages.** The instructions are on the left, and a squared drawing area (`draw_area`) is outlined on the right.
+The drawing itself belongs to subsystem 06 and is drawn on top of this frame.
+
+**Caching.** Text and draw pages are drawn once and cached (key: page, index, count), so redrawing is free.
+
+### Draggable objects
+
+_TODO (next step)._
 
 ## Predefined functions used (justification)
 
 | Function | Why we use it | Reimplemented ourselves? |
 |----------|---------------|--------------------------|
-| _TODO_   | _TODO_        | _TODO_                   |
+| `cv2.imread` | Decoding PNG/JPEG files is outside the scope of the project | No (file decoding only) |
+| `common.drawing.draw_text`, `text_size` | Titles, text, labels, the "No image loaded" message (wrap `cv2.putText`, with our own French accents fallback, see spec 07) | No |
+| `json` (Python standard library) | Reading the lesson file | No |
+| Resize (nearest, bilinear), zoom, pan, clamping, fitting | Core of the subsystem | **Yes** (NumPy only, no `cv2.resize`) |
+| Page layout, word wrapping, formula boxes, rounded boxes, gradient background | Lesson pages | **Yes** (plain Python and NumPy, see also spec 07) |
 
 ## Configuration
 
+`ViewerConfig` defaults (the YAML file has no `content` section yet; add one if we want to tune these without code).
+
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| _TODO_    | _TODO_  | _TODO_      |
+| `zoom_step` | 1.5 | Factor applied by each `zoom_in` (and divided by each `zoom_out`); must be > 1 |
+| `max_zoom` | 8.0 | Highest zoom, relative to the fitted view; must be >= 1 |
+| `background` | `(20, 20, 20)` | BGR color around the image and when nothing is loaded |
+| `method` | `bilinear` | `bilinear` (smooth) or `nearest` (blocky, faster) |
+
+`LessonStyle` defaults (BGR colors; same dark blue palette as the menu).
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `margin` | 90 | Left and right margin of the pages, in board pixels |
+| `title_scale` | 1.7 | Size of the page title |
+| `body_scale`, `min_body_scale` | 1.2, 0.7 | Starting text size, and the smallest size when the text is too long |
+| `formula_scale_factor` | 1.25 | Formulas are this much bigger than the body text |
+| `line_spacing` | 1.55 | Line height relative to the text height |
+| `body_top`, `footer_h` | 190, 70 | Space reserved above the text and for the footer |
+| `show_hint` | `True` | Footer hint: "Clic gauche : suivant   Clic droit : précédent" (matches the remote) |
+| `color_*`, `bg_top`, `bg_bottom` | dark blue palette | Colors of the pages |
 
 ## Degenerate cases (what actually happens)
 
 | Case | Result |
 |------|--------|
-| _TODO_ | _TODO_ |
+| `load()` of a missing file or of a file that is not an image | `FileNotFoundError`; the previously loaded image stays |
+| `set_image()` with a grayscale, float or empty array | `ValueError` |
+| `resize()` with a width or height below 1, an unknown method, or a bad image | `ValueError` |
+| Zoom, pan or reset with no image loaded | Nothing happens; `render()` shows the background and "No image loaded" |
+| Zoom out at the fitted view / zoom in at `max_zoom` | No change |
+| Zoom center outside the board | Clamped to the board |
+| Pan beyond the image, or any pan at the fitted view along the long axis | Clamped (the view never leaves the image) |
+| Tiny (1x1) or extreme-ratio (1x5000) image | Fitted and zoomable, no crash |
+| Loading a new image | The view is reset |
+| Invalid `ViewerConfig` (`zoom_step <= 1`, `max_zoom < 1`, unknown method) | `ValueError` |
+| Image with an alpha channel | Alpha is dropped (`cv2.IMREAD_COLOR`) |
+| `Lesson([])`, unknown page kind, image page without a path | `ValueError` |
+| `Lesson.goto` with a page that does not exist | `IndexError`, the current page is kept |
+| `next()` on the last page / `previous()` on the first | Stays on the same page |
+| Lesson file missing / not JSON / wrong structure / bad page | `FileNotFoundError` / `ValueError` (names the page) |
+| Image page whose file is missing | A page with the message "Image introuvable : ..." (no crash) |
+| Text too long for the page | The text shrinks down to `min_body_scale`; below that it goes past the footer (drawing is clipped) |
+| Very small board | Pages and `draw_area` stay inside the board |
 
 ## Performance targets
 
-_TODO: measure first, optimise only if a target is missed._
+Measured on a 1600x1000 image on a 1280x720 board (development machine): **about 50 ms** to render the fitted view,
+**about 38 ms** after a zoom or a pan step, and **0 ms** when the view has not changed (cached frame). It only costs
+something when the view changes (a click or a drag step), which is well inside the 100 ms latency target in
+`ARCHITECTURE.md`. If dragging feels slow on the demo computer: use `method="nearest"` while dragging, or fixed-point
+integer weights in `sample` (about 2x faster, not needed so far). Re-measure on the demo computer.
+
+Lesson pages (development machine): a text page takes **3 to 30 ms** the first time it is shown and **0 ms** afterwards
+(cache). An image page takes **about 90 to 120 ms** the first time (PNG decoding and resampling of a 1600x900 image),
+which is a short one-off pause when the page changes; zoom and pan then cost 40 to 50 ms as above. If the pause is
+a problem on the demo computer: use smaller images (1280x720 is enough) or `method="nearest"`.
 
 ## Testing
 
-Tests live in `tests/` and run with `pytest`. No hardware needed.
+Tests live in `tests/content/` and run with `pytest`. No hardware needed. A quick mutation check was done: breaking
+the zoom-around-a-point formula, the clamping, the navigation limits, the word wrapping or the "draw on a copy" rule
+makes tests fail.
 
 | Function | Planned tests | Status |
 |----------|---------------|--------|
-| _TODO_   | _TODO_        | todo   |
+| `resize`, `sample` (`tests/content/test_resize.py`) | output size, 1:1 identity (both methods), constant image, nearest duplicates and creates no new colors, bilinear weights (0, 1/4, 3/4, 1), value range, 1-pixel image, thin targets, clamped positions, invalid sizes / images / method | done |
+| `ImageViewer` fit (`tests/content/test_viewer.py`) | wide and tall images letterboxed, same ratio fills the board, tiny and extreme images, no image | done |
+| Zoom | step, point under the center stays fixed, default center, `max_zoom` and minimum, zoom out at fit, center outside the board, never shows outside the image, shows the correct part | done |
+| Pan, reset | content follows the pointer, clamped, no effect at fit, reset restores the original view | done |
+| Cache, methods, loading, config | cached frame until the view changes, nearest keeps hard edges, bilinear blends, load a PNG, missing / fake file, failed load keeps the image, bad arrays, new image resets the view, config validation | done |
+| `Lesson`, `LessonPage` (`tests/content/test_lesson.py`) | valid and invalid kinds, navigation and its limits, `goto`, `restart`, one-page lesson, copies, `from_file` (valid, list of lines, accents, missing, not JSON, 8 malformed structures, error names the page) | done |
+| The real lesson (same file) | coherent structure (text, image and draw pages), every image exists, **every page renders and no two pages look identical**, the numbers of the examples are right | done |
+| `LessonRenderer`, `wrap_text` (`tests/content/test_lesson_renderer.py`) | wrapped lines fit the width and lose nothing, paragraphs, long word, text pages cached, formulas share one box, bullets, long text shrinks, empty page, small board, draw area, image page (title bar, absolute path, missing image, zoom kept / reset), title bar drawn on a copy | done |
+| `DraggableObject`, `ObjectLayer` | _TODO_ | todo |
+
+Runnable demos: `demo/content_demo.py` (image and zoom: `+`/`-` zoom at the pointer, `a d w s` pan, `r` reset, `m` method)
+and `demo/lesson_demo.py` (the lesson: `n` next, `p` previous; `--contact-sheet out.png` saves all pages in one picture).
+Images are generated by `scripts/make_sample_assets.py` and `scripts/make_lesson_assets.py`.

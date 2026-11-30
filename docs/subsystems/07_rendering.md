@@ -112,6 +112,17 @@ the destination with the same alpha formula as `blit`. The coverage arrays depen
 **Gradient (`vertical_gradient`).** A column of `height` colors is interpolated linearly between `top` and `bottom`
 (`(1 - t) * top + t * bottom`, `t` from 0 to 1) and repeated on every column by broadcasting.
 
+**Text and French accents (`draw_text`, `text_size`).** Text is drawn with `cv2.putText`. Whether the installed
+OpenCV can draw an accented letter depends on its version (OpenCV 5 can; the 4.x versions allowed by
+`requirements.txt` only know ASCII and draw "?"). For each non-ASCII character we test once whether `cv2.putText`
+draws something different from "?" (`_native`, cached). If yes, OpenCV draws it. If not, `common/drawing/glyphs.py`
+draws it: an accented letter is split with `unicodedata.normalize("NFD", ...)` into a base letter and a combining mark,
+the letter is drawn by `cv2.putText` and the mark (acute, grave, circumflex, diaeresis, cedilla) is drawn with a few
+anti-aliased lines or circles, placed from the measured height of the drawn letters (we draw an "x" and an "E" and
+measure the white pixels, because `cv2.getTextSize` gives the same height for every text). The signs `²`, `³`, `√`,
+`×` and `°` are drawn the same way, typographic punctuation is replaced by ASCII (`’` -> `'`, `−` -> `-`, `œ` -> `oe`),
+and anything else stays "?". Text with no such character takes the usual single `cv2.putText` call.
+
 **Pointer (`draw_pointer`).** Visible: white outline ring (radius + 3) and a filled disk in `pointer_color`. Lost: only a
 ring at 40 % of the pointer color, so the user sees the last known position and knows it is stale. Coordinates are
 rounded to the nearest pixel. (`PointerSample.board_xy` keeps the last known position when the hand is lost, which is
@@ -123,7 +134,8 @@ what the lost ring shows.)
 
 | Function | Why we use it | Reimplemented ourselves? |
 |----------|---------------|--------------------------|
-| `cv2.putText`, `cv2.getTextSize` | Rendering a font is outside the scope of the project; the Hershey vector font (DUPLEX variant, rounder than SIMPLEX) is enough for menu labels | No (text only) |
+| `cv2.putText`, `cv2.getTextSize` | Rendering a font is outside the scope of the project; the `FONT_HERSHEY_DUPLEX` font (rounder than SIMPLEX) is enough for menu labels and lessons | No (letters only) |
+| `unicodedata.normalize` (standard library) | Split an accented letter into base letter and mark | No |
 | `cv2.namedWindow`, `cv2.imshow`, `cv2.waitKey`, `cv2.destroyWindow` | Window display and events (allowed by the assignment) | No |
 | `cv2.setWindowProperty`, `cv2.moveWindow` | Fullscreen and window placement on the projector | No |
 | `cv2.setMouseCallback` | Mouse position used as the pointer in `dev` mode | No |
@@ -176,6 +188,7 @@ Tests live in `tests/` and run with `pytest`. No hardware needed (no window is o
 | `blit` (`tests/common/test_blit_fill.py`) | normal paste, clipping on all sides, fully outside, alpha blend, alpha 0 and clamp, bad image types | done |
 | `fill_rect`, `draw_rect_outline` (same file) | color and clipping, empty rectangle, outline leaves the inside untouched | done |
 | `draw_rounded_rect`, `vertical_gradient` (`tests/common/test_rounded.py`) | filled corners cut by the radius, anti-aliasing, outline only, fill + outline, radius 0, huge radius, alpha, clipping, empty size, thick outline, bad image; gradient shape, end colors, monotonic, invalid sizes | done |
+| French text (`tests/common/test_text_accents.py`) | with the fallback forced (as on OpenCV 4): marks above, below (cedilla) and over capitals, widths, `²` smaller and raised, maths signs, ASCII replacements, unknown character, empty text, centered, clipped at the border; real font always draws | done |
 | `draw_disk`, `draw_ring` (`tests/common/test_shapes_text.py`) | area close to pi r^2, clipping, radius 0 and negative, hollow ring, invalid thickness | done |
 | `draw_text`, `text_size` (same file) | size grows with scale and length, pixels inside the box, centered anchor, bad anchor | done |
 | `Renderer.compose` (`tests/rendering/test_renderer.py`) | output size, layer order, wrong-size layer, overlay order, visible/lost/none pointer, border pointer, debug overlay | done |
