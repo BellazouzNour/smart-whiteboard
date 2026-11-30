@@ -27,7 +27,12 @@ class InputSource(Protocol):
         """Return the events since the last call (non-blocking)."""
     def close(self) -> None: ...
 
-class WindowKeyboardInput:           # dev: keys read from the display window (cv2.waitKey)
+class WindowKeyboardInput:           # dev: keys fed by app (app owns the single cv2.waitKey call)
+    def feed(self, code: int) -> None: ...   # raw value returned by cv2.waitKey
+    def poll(self) -> list[RawKeyEvent]: ...
+    def close(self) -> None: ...
+
+def normalize_key(key: str | int) -> str:    # "N" / 110 -> "n"
     ...
 
 class GlobalKeyListener:             # final: works even if the window has no focus (pynput)
