@@ -12,82 +12,110 @@ Owner: **Interaction** | Package: `src/whiteboard/input/` | Depends on: `common`
 ```python
 @dataclass(frozen=True)
 class RawKeyEvent:
-    key: str | int                   # key name or code as reported by the backend
-    pressed: bool                    # True = key down
-    timestamp: float
+    key: str | int                   # key name or code, as reported by the backend
+    pressed: bool                    # True = key down, False = key up
+    timestamp: float                 # seconds, monotonic clock
 
 @dataclass(frozen=True)
 class KeyBindings:
-    left_click: str | int = "n"      # dev default; Next button in the final version
-    right_click: str | int = "p"     # dev default; Previous button in the final version
-    debounce_s: float = 0.15
+    left_click: str | int = "n"      # dev default; the remote uses key names (docs/remote_keycodes.md)
+    right_click: str | int = "p"     # dev default
+    debounce_s: float = 0.15         # two key-downs of the same button closer than this = bounce
+
+def normalize_key(key: str | int) -> str:
+    """Same vocabulary for every backend: a lowercase string. 110 -> "n", "N" -> "n", 27 -> "code_27"."""
 
 class InputSource(Protocol):
     def poll(self) -> list[RawKeyEvent]:
         """Return the events since the last call (non-blocking)."""
     def close(self) -> None: ...
 
-class WindowKeyboardInput:           # dev: keys fed by app (app owns the single cv2.waitKey call)
-    def feed(self, code: int) -> None: ...   # raw value returned by cv2.waitKey
+class WindowKeyboardInput:           # dev: keys of the display window
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None: ...
+    def feed(self, code: int) -> None:
+        """`code` is the value returned by cv2.waitKey (-1 = no key). `app` calls waitKey once per
+        frame and passes the result here. Queues a key-down AND a key-up (waitKey never reports key-up)."""
     def poll(self) -> list[RawKeyEvent]: ...
     def close(self) -> None: ...
 
-def normalize_key(key: str | int) -> str:    # "N" / 110 -> "n"
-    ...
+def pynput_key_to_name(key: Any) -> str:
+    """pynput key -> name used in KeyBindings: Key.page_down -> "page_down", KeyCode "N" -> "n",
+    anything else -> "vk_<virtual key code>"."""
 
-class GlobalKeyListener:             # final: works even if the window has no focus (pynput)
-    def __init__(self) -> None: ...
+class GlobalKeyListener:             # demo: the remote, works even without window focus
+    def __init__(self, clock: Callable[[], float] = time.monotonic,
+                 listener_factory: Callable[..., Any] | None = None) -> None:
+        """Starts a pynput listener in its own thread. pynput is imported here, not at module level."""
     def poll(self) -> list[RawKeyEvent]: ...
     def close(self) -> None: ...
 
 class ClickGenerator:
     def __init__(self, bindings: KeyBindings | None = None) -> None: ...
     def translate(self, event: RawKeyEvent, pointer: PointerSample) -> ClickEvent | None:
-        """None if the key is not bound, is a key-up, is debounced, or no pointer position exists."""
+        """None if: key not bound, key-up, auto-repeat, bounce, or no pointer position yet."""
 ```
+
+
+### How `ClickGenerator` decides
+
+1. **Auto-repeat**: a key-down on a button that is still held (no key-up since the last key-down) is ignored.
+   If more than 1.5 s pass without any event, the key-up is considered lost and the next key-down counts as
+   a new press (safety, so the remote can never stay blocked).
+2. **Bounce**: two key-downs of the same button closer than `debounce_s` give one click.
+3. **No pointer yet**: if the hand was never seen (`board_xy` is `None`), there is no click.
+The click position is `pointer.board_xy`, which keeps the last known position when the hand is lost.
+
+
 
 ## Requirements
 
-- [ ] Identify the real key codes of the remote and document them in `docs/remote_keycodes.md`
-- [ ] Helper script `scripts/identify_remote_keys.py` that prints every key event
-- [ ] Global listener usable with the projector window unfocused
-- [ ] Debounce / auto-repeat handling
-- [ ] Switching dev keys -> remote codes is a config change only, no code edit
+- [x] Identify the real key codes of the remote and document them in `docs/remote_keycodes.md`
+- [x] Helper script `scripts/identify_remote_keys.py` that prints every key event
+- [x] Global listener usable with the projector window unfocused
+- [x] Debounce and auto-repeat handling (based on the missing key-up, tested with the measured remote timeline)
+- [ ] Switching dev keys -> remote keys is a config change only, no code edit (needs `app` to build `KeyBindings` from the config)
 
 ## Dev vs demo
 
-Both modes, two implementations: `WindowKeyboardInput` in `dev` (keys read from the display window), `GlobalKeyListener` in `demo` (remote, works without window focus). `app` picks one at start-up; `ClickGenerator` is the same in both.
+Both modes, two implementations of `InputSource`: `WindowKeyboardInput` in `dev` (keys read from the display
+window, fed by `app`) and `GlobalKeyListener` in `demo` (the remote, works without window focus). `app` picks one
+at start-up. `ClickGenerator` is the same in both: `WindowKeyboardInput` sends a key-down then a key-up, exactly like
+the real remote, so no special case is needed.
 
-## Algorithm
-
-_TODO (owner): describe the calculations step by step, with formulas or short code snippets._
 
 ## Predefined functions used (justification)
 
 | Function | Why we use it | Reimplemented ourselves? |
 |----------|---------------|--------------------------|
-| _TODO_   | _TODO_        | _TODO_                   |
+| `pynput.keyboard.Listener` | receives the keys of the whole system, even when our window has no focus. It needs OS-level hooks, different on each system | No |
+| `cv2.waitKey` | the only way to read keys from an OpenCV window, and it also refreshes the window | No |
+| `queue.SimpleQueue` | thread-safe hand-over between the pynput thread and the main loop | No |
 
 ## Configuration
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| _TODO_    | _TODO_  | _TODO_      |
+| `KeyBindings.left_click` | `"n"` | key name for the left click (dev). `"page_down"` for the remote (Next) |
+| `KeyBindings.right_click` | `"p"` | key name for the right click (dev). `"page_up"` for the remote (Previous) |
+| `KeyBindings.debounce_s` | `0.15` | minimum delay between two key-downs of the same button |
+| `_REPEAT_TIMEOUT_S` | `1.5` | internal constant: silence after which a lost key-up is assumed |
 
 ## Degenerate cases (what actually happens)
 
 | Case | Result |
 |------|--------|
-| _TODO_ | _TODO_ |
-
-## Performance targets
-
-_TODO: measure first, optimise only if a target is missed._
+| Key not bound | `translate` returns `None` |
+| Key-up | `None`, the button is released |
+| Button held (auto-repeat) | one click only |
+| Key-up lost, button pressed again after 1.5 s | counts as a new press |
+| Pointer position never known | `None`, no click |
+| An exception while reading a key in the listener | logged and ignored, the listener keeps running |
+| `cv2.waitKey` returns -1 | `feed` ignores it |
 
 ## Testing
 
-Tests live in `tests/` and run with `pytest`. No hardware needed.
-
 | Function | Planned tests | Status |
 |----------|---------------|--------|
-| _TODO_   | _TODO_        | todo   |
+| `ClickGenerator` | left/right click, unbound key, key-up, no pointer, bounce, per-button debounce, quick double tap, held key, measured remote timeline, lost key-up, key normalisation, custom bindings (13) | done |
+| `WindowKeyboardInput` | press then release, no key, high bits masked, close (4) | done |
+| `GlobalKeyListener` | key naming (3), start/stop, press/release order, empty poll, unreadable key, remote keys to clicks (8) | done |

@@ -5,12 +5,11 @@ def make():
     return WindowKeyboardInput(clock=lambda: 5.0)
 
 
-def test_feed_then_poll_returns_the_event_once():
+def test_feed_gives_a_press_then_a_release_once():
     kb = make()
     kb.feed(110)
     events = kb.poll()
-    assert len(events) == 1
-    assert (events[0].key, events[0].pressed, events[0].timestamp) == ("n", True, 5.0)
+    assert [(e.key, e.pressed, e.timestamp) for e in events] == [("n", True, 5.0), ("n", False, 5.0)]
     assert kb.poll() == []                      # already consumed
 
 
