@@ -59,7 +59,8 @@ class LessonStyle:
     line_spacing: float = 1.55
     body_top: int = 190
     footer_h: int = 70
-    show_hint: bool = True
+    show_hint: bool = False  # footer hint about the remote buttons (the toolbar of the window replaces it)
+    show_chrome: bool = True  # title bar of image pages and page number; False inside an application window
 
 
 class LessonRenderer:
@@ -104,7 +105,7 @@ class LessonRenderer:
         """
         page, index, count = lesson.current, lesson.index, lesson.count
         if page.kind == "image":
-            return self._render_image(page, index, count)
+            return self._render_image(page, index, count, lesson.base_dir)
         key = (page, index, count)
         if key not in self._cache:
             frame = self._background.copy()
@@ -140,6 +141,10 @@ class LessonRenderer:
         self, frame: NDArray[np.uint8], index: int, count: int, dark: bool = False
     ) -> None:
         s = self.style
+        if (
+            not s.show_chrome
+        ):  # inside an application window the toolbar shows the page number
+            return
         y = self.board.height - 45
         if dark:
             fill_rect(
@@ -282,12 +287,17 @@ class LessonRenderer:
             )
 
     def _render_image(
-        self, page: LessonPage, index: int, count: int
+        self, page: LessonPage, index: int, count: int, base_dir: Path | None = None
     ) -> NDArray[np.uint8]:
         s = self.style
         path = Path(page.content)
-        if not path.is_absolute():
-            path = self.assets_dir / path
+        if not path.is_absolute():  # next to the lesson file first, then in assets/
+            beside = base_dir / path if base_dir is not None else None
+            path = (
+                beside
+                if beside is not None and beside.is_file()
+                else self.assets_dir / path
+            )
         if (
             self._viewer_path != path
         ):  # a new image: load it (this also resets the zoom)
@@ -310,7 +320,8 @@ class LessonRenderer:
         frame = (
             self.viewer.render().copy()
         )  # copy: the viewer's frame is a cache we must not draw on
-        fill_rect(frame, 0, 0, self.board.width, 70, (0, 0, 0), alpha=0.55)
-        draw_text(frame, page.title, (s.margin // 2, 16), 1.2, s.color_title, 2)
+        if s.show_chrome:
+            fill_rect(frame, 0, 0, self.board.width, 70, (0, 0, 0), alpha=0.55)
+            draw_text(frame, page.title, (s.margin // 2, 16), 1.2, s.color_title, 2)
         self._draw_footer(frame, index, count, dark=True)
         return frame

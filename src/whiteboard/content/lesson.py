@@ -42,6 +42,9 @@ class Lesson:
         if not pages:
             raise ValueError("a lesson needs at least one page")
         self.title = title
+        self.base_dir: Path | None = (
+            None  # folder of the lesson file: image paths are also looked up there
+        )
         self._pages = list(pages)
         self._index = 0
 
@@ -141,4 +144,6 @@ class Lesson:
                 pages.append(LessonPage(raw["title"], raw["kind"], content))
             except ValueError as error:
                 raise ValueError(f"{path.name}: page {number}: {error}") from error
-        return cls(pages, title=str(data.get("title", "")))
+        lesson = cls(pages, title=str(data.get("title", "")))
+        lesson.base_dir = path.parent
+        return lesson

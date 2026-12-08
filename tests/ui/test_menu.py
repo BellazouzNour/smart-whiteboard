@@ -236,3 +236,13 @@ def test_style_validation():
     with pytest.raises(ValueError):
         MenuStyle(bottom_margin=-1)
     MenuStyle(hit_margin=0, gap=0)  # valid: no margin, no gap
+
+
+# ---- root title and at_root (used by the Settings screen) ---------------------
+def test_root_title_and_at_root():
+    menu = Menu(items(), AREA, root_title="Options")
+    assert menu.title() == "Options" and menu.at_root
+    menu.handle_click(click(menu, "draw"))
+    assert menu.title() == "Draw" and not menu.at_root
+    menu.reset()
+    assert menu.at_root
