@@ -33,3 +33,27 @@ def default_menu_items() -> list[MenuItem]:
         ),
         MenuItem("lesson", "Lesson", "goto:lesson"),
     ]
+
+
+def settings_menu_items() -> list[MenuItem]:
+    """The Settings panel: two options, each with a submenu of choices (the submenu level required by the course)."""
+    return [
+        MenuItem(
+            "pointer",
+            "Pointer size",
+            children=[
+                MenuItem("pointer_small", "Small", "setting:pointer:small"),
+                MenuItem("pointer_medium", "Medium", "setting:pointer:medium"),
+                MenuItem("pointer_large", "Large", "setting:pointer:large"),
+            ],
+        ),
+        MenuItem(
+            "zoom_speed",
+            "Zoom speed",
+            children=[
+                MenuItem("zoom_slow", "Slow", "setting:zoom:slow"),
+                MenuItem("zoom_normal", "Normal", "setting:zoom:normal"),
+                MenuItem("zoom_fast", "Fast", "setting:zoom:fast"),
+            ],
+        ),
+    ]

@@ -121,12 +121,31 @@ def test_small_board_is_supported():
     )
 
 
-def test_hint_can_be_turned_off():
-    with_hint = LessonRenderer(BOARD).render(one_page())
-    without = LessonRenderer(BOARD, style=LessonStyle(show_hint=False)).render(
+def test_no_hint_by_default_and_hint_can_be_turned_on():
+    assert LessonStyle().show_hint is False
+    plain = LessonRenderer(BOARD).render(one_page())
+    with_hint = LessonRenderer(BOARD, style=LessonStyle(show_hint=True)).render(
         one_page()
     )
-    assert not np.array_equal(with_hint, without)
+    assert not np.array_equal(plain, with_hint)
+
+
+def test_without_chrome_there_is_no_page_number_and_no_title_bar(tmp_path):
+    style = LessonStyle(show_chrome=False)
+    with_chrome = LessonRenderer(BOARD)
+    without = LessonRenderer(BOARD, style=style)
+    footer = (slice(650, 700), slice(1000, 1280))
+    assert not np.array_equal(
+        with_chrome.render(one_page())[footer], with_chrome._background[footer]
+    )  # "1 / 1" drawn
+    assert np.array_equal(
+        without.render(one_page())[footer], without._background[footer]
+    )  # nothing drawn
+    picture(tmp_path / "a.png", size=(72, 128))
+    image = LessonRenderer(BOARD, assets_dir=tmp_path, style=style).render(
+        one_page("image", "a.png")
+    )
+    assert tuple(image[10, 1200]) == (0, 0, 255)  # no dark title bar over the picture
 
 
 # ---- draw pages ---------------------------------------------------------------------

@@ -83,11 +83,13 @@ class Menu:
         area: Rect,
         style: MenuStyle | None = None,
         clock: Callable[[], float] = time.monotonic,
+        root_title: str = "Main menu",
     ) -> None:
         if not root:
             raise ValueError("the menu needs at least one item")
         _check_unique_ids(root)
         self.root = root
+        self.root_title = root_title
         self.area = area
         self.style = style or MenuStyle()
         self._clock = clock  # injected so tests can fake time
@@ -105,7 +107,12 @@ class Menu:
 
     def title(self) -> str:
         """Name of the current level: 'Main menu' or the label of the open submenu."""
-        return self._path[-1].label if self._path else "Main menu"
+        return self._path[-1].label if self._path else self.root_title
+
+    @property
+    def at_root(self) -> bool:
+        """True when the first level of the menu is shown (no submenu opened)."""
+        return not self._path
 
     def layout(self) -> dict[str, Rect]:
         """Rectangle of each visible button, stacked vertically and centered in the area.
