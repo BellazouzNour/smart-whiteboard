@@ -58,7 +58,8 @@ class OpenCVCamera:
         self._cap = cv2.VideoCapture(self.config.source)
         if not self._cap.isOpened():
             self._cap.release()
-            raise RuntimeError(f"Cannot open video source: {self.config.source!r}")
+            raise RuntimeError(
+                f"Cannot open video source: {self.config.source!r}")
 
         # 2. Ask for a resolution and fps, but only for a webcam: a video file
         #    already has fixed values.
@@ -86,7 +87,9 @@ class OpenCVCamera:
         ok, image = self._cap.read()
         if not ok:
             return None
-        frame = Frame(image=image, timestamp=time.monotonic(), index=self._index)
+        image = cv2.flip(image, 1)  #use it only if you're using phone camera
+        frame = Frame(image=image, timestamp=time.monotonic(),
+                      index=self._index)
         self._index += 1
         return frame
 

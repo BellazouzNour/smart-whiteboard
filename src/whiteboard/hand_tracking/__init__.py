@@ -1,1 +1,3 @@
-"""detection subsystem (see docs/subsystems)."""
+from .hand_tracking import HandTracker
+
+__all__ = ["HandTracker"]

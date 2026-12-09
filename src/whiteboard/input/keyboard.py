@@ -24,8 +24,12 @@ class WindowKeyboardInput:
             return
         # waitKey can set high bits on some platforms; keep the low byte only.
         key = normalize_key(code & 0xFF)
-        # cv2.waitKey only reports key-down, never key-up, so pressed is always True here.
-        self._queue.append(RawKeyEvent(key=key, pressed=True, timestamp=self._clock()))
+        # cv2.waitKey only reports key-down, never key-up. We add a key-up right after, so this
+        # source speaks the same language as the real remote (down, then up) and ClickGenerator
+        # can treat every source the same way.
+        now = self._clock()
+        self._queue.append(RawKeyEvent(key=key, pressed=True, timestamp=now))
+        self._queue.append(RawKeyEvent(key=key, pressed=False, timestamp=now))
 
     def poll(self) -> list[RawKeyEvent]:
         events, self._queue = self._queue, []

@@ -30,6 +30,7 @@ data/recordings/*
 *.avi
 *.mkv
 
+
 # --- Local config overrides ---
 config/local.yaml
 
@@ -40,3 +41,4 @@ config/local.yaml
 
 # --- Submission archive ---
 *.zip
+lessons/
