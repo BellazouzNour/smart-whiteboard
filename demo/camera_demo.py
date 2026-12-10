@@ -1,17 +1,19 @@
+from whiteboard.camera import CameraConfig, OpenCVCamera
 import sys
 import time
 
 import cv2
 
 sys.path.insert(0, "src")     # lets Python find the whiteboard package
-from whiteboard.camera import CameraConfig, OpenCVCamera
 
-# 0 = webcamera
-camera = OpenCVCamera(CameraConfig(source=0))
+# 0 = webcamera  url = phone camera
+url = "http://192.168.100.7:4747/video"
+camera = OpenCVCamera(CameraConfig(source=url))
 last_time = time.perf_counter()
 
 while True:
     frame = camera.read()
+
     if frame is None:         # video ended or camera lost
         break
 

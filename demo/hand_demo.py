@@ -3,17 +3,18 @@
 Run from the repository root:  python demo/hand_demo.py
 Needs the model file assets/models/hand_landmarker.task.
 """
+from whiteboard.hand_tracking import HandTracker
+from whiteboard.camera import CameraConfig, OpenCVCamera
 import sys
 import time
 
 import cv2
 
-sys.path.insert(0, "src")     
-from whiteboard.camera import CameraConfig, OpenCVCamera
-from whiteboard.hand_tracking import HandTracker
+sys.path.insert(0, "src")
 
 # 0 = first webcam. #link = recorded video
-camera = OpenCVCamera(CameraConfig(source=0))
+url = "http://192.168.100.7:4747/video"
+camera = OpenCVCamera(CameraConfig(source=url))
 tracker = HandTracker()
 last_time = time.perf_counter()
 
