@@ -16,13 +16,15 @@ and why. Nothing is saved by this module (the caller saves an accepted result).
 Everything is counted in frames (not seconds) so the procedure behaves the same with
 a real webcam and with a simulated one.
 """
+
 from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Callable, Protocol
+from typing import Protocol
 
 import cv2
 import numpy as np
@@ -30,11 +32,26 @@ import numpy as np
 from whiteboard.common.types import BoardSpec
 
 from .core import (
-    BoardDetectionConfig, CalibrationError, CalibrationLimits, CalibrationResult, PatternSpec,
-    StableQuad, apply_homography, board_corners, check_projection_quality,
-    check_validation_metrics, compute_calibration, dot_errors, estimate_homography,
-    find_board_quad, find_pattern_corners, homography_is_proper, locate_dots,
-    make_chessboard_pattern, make_validation_pattern, order_pattern_corners,
+    BoardDetectionConfig,
+    CalibrationError,
+    CalibrationLimits,
+    CalibrationResult,
+    PatternSpec,
+    StableQuad,
+    apply_homography,
+    board_corners,
+    check_projection_quality,
+    check_validation_metrics,
+    compute_calibration,
+    dot_errors,
+    estimate_homography,
+    find_board_quad,
+    find_pattern_corners,
+    homography_is_proper,
+    locate_dots,
+    make_chessboard_pattern,
+    make_validation_pattern,
+    order_pattern_corners,
     pattern_difference_image,
     validate_mapping,
 )
@@ -63,18 +80,20 @@ class AutoCalibrationConfig:
     board: BoardDetectionConfig = field(default_factory=BoardDetectionConfig)
     limits: CalibrationLimits = field(default_factory=CalibrationLimits)
 
-    settle_frames: int = 20           # frames dropped after changing the projected image
-    average_frames: int = 8           # frames averaged per capture (noise / flicker)
-    stable_frames: int = 15           # board corners must agree on this many frames
+    settle_frames: int = 20  # frames dropped after changing the projected image
+    average_frames: int = 8  # frames averaged per capture (noise / flicker)
+    stable_frames: int = 15  # board corners must agree on this many frames
     stable_dev_px: float = 3.0
-    board_timeout_frames: int = 300   # give up step 1 after this many frames
-    min_projection_gain: float = 4.0  # mean |pattern - inverse| (gray levels) to say "seen"
+    board_timeout_frames: int = 300  # give up step 1 after this many frames
+    min_projection_gain: float = (
+        4.0  # mean |pattern - inverse| (gray levels) to say "seen"
+    )
     validation_grid: tuple[int, int] = (3, 3)
-    dot_radius_px: float = 14.0       # projector pixels
-    dot_search_radius: int = 30       # camera pixels
-    dot_min_contrast: float = 25.0    # gray levels
+    dot_radius_px: float = 14.0  # projector pixels
+    dot_search_radius: int = 30  # camera pixels
+    dot_min_contrast: float = 25.0  # gray levels
 
-    attempts: int = 3                 # automatic retries, never an endless loop
+    attempts: int = 3  # automatic retries, never an endless loop
     retry_delay_s: float = 3.0
 
 
@@ -97,8 +116,13 @@ Preview = Callable[[np.ndarray, str], None]
 
 
 class AutoCalibrator:
-    def __init__(self, camera: CameraLike, display: ProjectorDisplay,
-                 config: AutoCalibrationConfig | None = None, preview: Preview | None = None) -> None:
+    def __init__(
+        self,
+        camera: CameraLike,
+        display: ProjectorDisplay,
+        config: AutoCalibrationConfig | None = None,
+        preview: Preview | None = None,
+    ) -> None:
         self.camera, self.display = camera, display
         self.cfg = config or AutoCalibrationConfig()
         self._preview = preview
@@ -117,18 +141,29 @@ class AutoCalibrator:
         self._camera_size = (image.shape[1], image.shape[0])
         return image
 
-    def _notify(self, image: np.ndarray, text: str, quad: np.ndarray | None = None) -> None:
+    def _notify(
+        self, image: np.ndarray, text: str, quad: np.ndarray | None = None
+    ) -> None:
         if self._preview is None:
             return
         view = image.copy()
         if quad is not None:
-            cv2.polylines(view, [np.round(quad).astype(np.int32).reshape(-1, 1, 2)], True, (0, 255, 0), 2)
+            cv2.polylines(
+                view,
+                [np.round(quad).astype(np.int32).reshape(-1, 1, 2)],
+                True,
+                (0, 255, 0),
+                2,
+            )
         self._preview(view, text)
 
     def _capture_mean(self, step: CalibrationStep, shown: np.ndarray) -> np.ndarray:
         """Project `shown`, wait for the projector/camera to settle, average some frames."""
         for _ in range(self.cfg.settle_frames):
-            self._notify(self._read(step, shown), f"{step.value}: waiting for the image to settle")
+            self._notify(
+                self._read(step, shown),
+                f"{step.value}: waiting for the image to settle",
+            )
         acc = None
         for _ in range(self.cfg.average_frames):
             bgr = self._read(step, shown)
@@ -152,15 +187,25 @@ class AutoCalibrator:
             self._notify(bgr, f"{step.value}: looking for the board", quad)
             agreed = stable.push(quad)
             if agreed is not None:
-                if not homography_is_proper(estimate_homography(agreed, board_corners(cfg.board_spec)), agreed):
-                    raise _StepFailed(step, "the board quadrilateral gives a degenerate mapping")
+                if not homography_is_proper(
+                    estimate_homography(agreed, board_corners(cfg.board_spec)), agreed
+                ):
+                    raise _StepFailed(
+                        step, "the board quadrilateral gives a degenerate mapping"
+                    )
                 return agreed
         if found == 0:
-            raise _StepFailed(step, "no rectangle looking like a board was found: the whole board must be "
-                                    "visible, well lit, and contrast with the wall")
-        raise _StepFailed(step, f"a board was seen on {found} frames but its corners never stayed within "
-                                f"{cfg.stable_dev_px:.1f} px for {cfg.stable_frames} frames "
-                                f"(camera or board moving, flicker, unstable exposure)")
+            raise _StepFailed(
+                step,
+                "no rectangle looking like a board was found: the whole board must be "
+                "visible, well lit, and contrast with the wall",
+            )
+        raise _StepFailed(
+            step,
+            f"a board was seen on {found} frames but its corners never stayed within "
+            f"{cfg.stable_dev_px:.1f} px for {cfg.stable_frames} frames "
+            f"(camera or board moving, flicker, unstable exposure)",
+        )
 
     def _step_projection(self, quad: np.ndarray) -> CalibrationResult:
         step, cfg = CalibrationStep.PROJECTION, self.cfg
@@ -172,19 +217,33 @@ class AutoCalibrator:
 
         gain = float(np.abs(shown - inverted).mean())
         if gain < cfg.min_projection_gain:
-            raise _StepFailed(step, f"the camera does not see the projected pattern (mean change {gain:.1f} "
-                                    f"gray levels): projector off, wrong screen, or camera not aimed at the "
-                                    f"projection")
+            raise _StepFailed(
+                step,
+                f"the camera does not see the projected pattern (mean change {gain:.1f} "
+                f"gray levels): projector off, wrong screen, or camera not aimed at the "
+                f"projection",
+            )
         diff_image = pattern_difference_image(shown, inverted)
         self._notify(diff_image, f"{step.value}: pattern difference image")
         corners = find_pattern_corners(diff_image, cfg.pattern)
         if corners is None:
-            raise _StepFailed(step, "the pattern is visible but the chessboard was not detected: the whole "
-                                    "projection must be in the camera view, in focus, without glare")
+            raise _StepFailed(
+                step,
+                "the pattern is visible but the chessboard was not detected: the whole "
+                "projection must be in the camera view, in focus, without glare",
+            )
         try:
-            corners = order_pattern_corners(corners, known, diff_image, cfg.projector_size, cfg.pattern)
-            result = compute_calibration(quad, corners, known, self._camera_size, cfg.projector_size,
-                                         cfg.board_spec)
+            corners = order_pattern_corners(
+                corners, known, diff_image, cfg.projector_size, cfg.pattern
+            )
+            result = compute_calibration(
+                quad,
+                corners,
+                known,
+                self._camera_size,
+                cfg.projector_size,
+                cfg.board_spec,
+            )
         except CalibrationError as exc:
             raise _StepFailed(step, str(exc)) from exc
         reasons = check_projection_quality(result, cfg.limits)
@@ -194,15 +253,22 @@ class AutoCalibrator:
 
     def _step_validation(self, result: CalibrationResult) -> CalibrationResult:
         step, cfg = CalibrationStep.VALIDATION, self.cfg
-        dots, board_pts = make_validation_pattern(result, cfg.validation_grid, radius_px=cfg.dot_radius_px)
+        dots, board_pts = make_validation_pattern(
+            result, cfg.validation_grid, radius_px=cfg.dot_radius_px
+        )
         on = self._capture_mean(step, dots)
         off = self._capture_mean(step, self._black)
         expected = apply_homography(result.H_board_to_cam, board_pts)
-        measured = locate_dots(on - off, expected, cfg.dot_search_radius, cfg.dot_min_contrast)
+        measured = locate_dots(
+            on - off, expected, cfg.dot_search_radius, cfg.dot_min_contrast
+        )
         if measured is None:
-            raise _StepFailed(step, "the validation dots are not all visible where the calibration predicts "
-                                    "(something moved between step 2 and step 3, or part of the board is "
-                                    "not lit)")
+            raise _StepFailed(
+                step,
+                "the validation dots are not all visible where the calibration predicts "
+                "(something moved between step 2 and step 3, or part of the board is "
+                "not lit)",
+            )
         errors = dot_errors(result, measured, board_pts)
         try:
             metrics = {**result.metrics, **validate_mapping(result)}
@@ -239,7 +305,11 @@ class AutoCalibrator:
                 return outcome
             if attempt < self.cfg.attempts:
                 deadline = time.monotonic() + self.cfg.retry_delay_s
-                while time.monotonic() < deadline:  # keep the window responsive while waiting
+                while (
+                    time.monotonic() < deadline
+                ):  # keep the window responsive while waiting
                     self.display.show(self._black)
                     time.sleep(0.05)
-        return replace(outcome, message=f"{outcome.message} (after {outcome.attempts} attempts)")
+        return replace(
+            outcome, message=f"{outcome.message} (after {outcome.attempts} attempts)"
+        )

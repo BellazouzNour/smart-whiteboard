@@ -7,21 +7,41 @@ import cv2
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent))   # simulated_rig.py lives next to this file
+sys.path.insert(
+    0, str(Path(__file__).parent)
+)  # simulated_rig.py lives next to this file
 
-from simulated_rig import BOARD_QUAD, PROJ_QUAD, SimulatedRig  # noqa: E402
-from whiteboard.projector_calibration import (AutoCalibrationConfig, AutoCalibrator,  # noqa: E402
-                                              CalibrationError, CalibrationStep, check_camera_size,
-                                              load_projector_calibration as load_calibration,
-                                              save_projector_calibration as save_calibration,
-                                              warp_for_projector)
-from whiteboard.projector_calibration.core import (BoardDetectionConfig, StableQuad,  # noqa: E402
-                                                   apply_homography, estimate_homography,
-                                                   find_board_quad, homography_is_proper,
-                                                   order_corners, polygon_area, quad_angles_deg)
-from whiteboard.common.types import BoardSpec  # noqa: E402
+from simulated_rig import BOARD_QUAD, SimulatedRig
 
-FAST = AutoCalibrationConfig(settle_frames=2, average_frames=6, attempts=1, retry_delay_s=0.0)
+from whiteboard.projector_calibration import (
+    AutoCalibrationConfig,
+    AutoCalibrator,
+    CalibrationError,
+    CalibrationStep,
+    check_camera_size,
+    warp_for_projector,
+)
+from whiteboard.projector_calibration import (
+    load_projector_calibration as load_calibration,
+)
+from whiteboard.projector_calibration import (
+    save_projector_calibration as save_calibration,
+)
+from whiteboard.projector_calibration.core import (
+    BoardDetectionConfig,
+    StableQuad,
+    apply_homography,
+    estimate_homography,
+    find_board_quad,
+    homography_is_proper,
+    order_corners,
+    polygon_area,
+    quad_angles_deg,
+)
+
+FAST = AutoCalibrationConfig(
+    settle_frames=2, average_frames=6, attempts=1, retry_delay_s=0.0
+)
 
 
 def run(rig, cfg=FAST):
@@ -35,7 +55,10 @@ def test_homography_exact_from_4_points():
     dst = apply_homography(H_true, src)
     H = estimate_homography(src, dst)
     probe = np.array([[100, 50], [640, 360], [1200, 700]], float)
-    assert np.abs(apply_homography(H, probe) - apply_homography(H_true, probe)).max() < 1e-6
+    assert (
+        np.abs(apply_homography(H, probe) - apply_homography(H_true, probe)).max()
+        < 1e-6
+    )
 
 
 def test_homography_least_squares_matches_opencv():
@@ -46,11 +69,13 @@ def test_homography_least_squares_matches_opencv():
     H = estimate_homography(src, dst)
     Hcv, _ = cv2.findHomography(src, dst, 0)
     probe = rng.uniform(0, 1000, (20, 2))
-    assert np.abs(apply_homography(H, probe) - apply_homography(Hcv, probe)).max() < 0.05
+    assert (
+        np.abs(apply_homography(H, probe) - apply_homography(Hcv, probe)).max() < 0.05
+    )
 
 
 def test_homography_rejects_degenerate_points():
-    src = np.array([[0, 0], [10, 0], [20, 0], [30, 0]], float)   # aligned
+    src = np.array([[0, 0], [10, 0], [20, 0], [30, 0]], float)  # aligned
     with pytest.raises(CalibrationError):
         estimate_homography(src, src)
 
@@ -58,7 +83,9 @@ def test_homography_rejects_degenerate_points():
 def test_homography_is_proper_detects_folding():
     H = np.array([[1, 0, 0], [0, 1, 0], [0.01, 0, 1.0]])
     assert homography_is_proper(H, np.array([[10, 10], [50, 20]], float))
-    assert not homography_is_proper(H, np.array([[10, 10], [-200, 20]], float))   # w changes sign
+    assert not homography_is_proper(
+        H, np.array([[10, 10], [-200, 20]], float)
+    )  # w changes sign
 
 
 # ------------------------------------------------------------------ geometry helpers
@@ -66,7 +93,9 @@ def test_order_corners_and_geometry():
     shuffled = BOARD_QUAD[[2, 0, 3, 1]]
     assert np.allclose(order_corners(shuffled), BOARD_QUAD)
     assert polygon_area(np.array([[0, 0], [4, 0], [4, 3], [0, 3]], float)) == 12
-    assert np.allclose(quad_angles_deg(np.array([[0, 0], [4, 0], [4, 3], [0, 3]], float)), 90)
+    assert np.allclose(
+        quad_angles_deg(np.array([[0, 0], [4, 0], [4, 3], [0, 3]], float)), 90
+    )
 
 
 def test_stable_quad():
@@ -75,7 +104,7 @@ def test_stable_quad():
         assert s.push(BOARD_QUAD) is None
     assert np.allclose(s.push(BOARD_QUAD), BOARD_QUAD)
     s.push(None)
-    assert s.push(BOARD_QUAD) is None   # buffer reset
+    assert s.push(BOARD_QUAD) is None  # buffer reset
 
 
 # ------------------------------------------------------------------ board detection
@@ -102,9 +131,13 @@ def test_full_automatic_calibration_on_simulated_rig():
     assert res.camera_size == (1280, 720)
     print("metrics:", {k: round(v, 3) for k, v in res.metrics.items()})
     # camera -> board mapping vs ground truth
-    board_pts = np.array([[0, 0], [1280, 0], [640, 360], [200, 600], [1000, 100]], float)
+    board_pts = np.array(
+        [[0, 0], [1280, 0], [640, 360], [200, 600], [1000, 100]], float
+    )
     cam_pts = rig.board_to_cam(board_pts)
-    err = np.linalg.norm(apply_homography(res.H_cam_to_board, cam_pts) - board_pts, axis=1)
+    err = np.linalg.norm(
+        apply_homography(res.H_cam_to_board, cam_pts) - board_pts, axis=1
+    )
     print("mapping error (board units):", err.round(2))
     assert err.max() < 3.0
 
@@ -132,7 +165,9 @@ def test_noisier_camera_still_calibrates():
 # ------------------------------------------------------------------ refusals name the failing step
 def test_fails_in_step1_when_no_board():
     out = run(SimulatedRig(board_albedo=0.5), replace(FAST, board_timeout_frames=40))
-    assert not out.ok and out.failed_step is CalibrationStep.BOARD and out.result is None
+    assert (
+        not out.ok and out.failed_step is CalibrationStep.BOARD and out.result is None
+    )
 
 
 def test_fails_in_step2_when_projector_not_seen():
@@ -153,7 +188,7 @@ class DriftWhenDotsShown(SimulatedRig):
 
     def show(self, image_bgr):
         white = (image_bgr[:, :, 0] > 200).mean()
-        if 0 < white < 0.02:                      # a few small bright dots, nothing else
+        if 0 < white < 0.02:  # a few small bright dots, nothing else
             self.drift_after_frames = 0
         super().show(image_bgr)
 
@@ -166,23 +201,42 @@ def test_fails_in_step3_when_scene_moves():
 
 def test_pattern_order_is_resolved_whatever_the_detector_order():
     from simulated_rig import SimulatedRig as Rig
-    from whiteboard.projector_calibration.core import (find_pattern_corners, make_chessboard_pattern,
-                                                    order_pattern_corners, pattern_difference_image)
+
+    from whiteboard.projector_calibration.core import (
+        find_pattern_corners,
+        make_chessboard_pattern,
+        order_pattern_corners,
+        pattern_difference_image,
+    )
+
     rig = Rig()
     pattern, known = make_chessboard_pattern((1280, 720))
-    shown = np.mean([cv2.cvtColor(rig.render_with(pattern), cv2.COLOR_BGR2GRAY) for _ in range(6)], axis=0)
-    inverted = np.mean([cv2.cvtColor(rig.render_with(cv2.bitwise_not(pattern)), cv2.COLOR_BGR2GRAY)
-                        for _ in range(6)], axis=0)
+    shown = np.mean(
+        [cv2.cvtColor(rig.render_with(pattern), cv2.COLOR_BGR2GRAY) for _ in range(6)],
+        axis=0,
+    )
+    inverted = np.mean(
+        [
+            cv2.cvtColor(rig.render_with(cv2.bitwise_not(pattern)), cv2.COLOR_BGR2GRAY)
+            for _ in range(6)
+        ],
+        axis=0,
+    )
     diff = pattern_difference_image(shown, inverted)
     corners = find_pattern_corners(diff)
     truth = apply_homography(rig.H_proj_to_cam, known)
     for detected in (corners, corners[::-1]):
         ordered = order_pattern_corners(detected, known, diff, (1280, 720))
-        assert np.linalg.norm(ordered - truth, axis=1).max() < 1.5   # same assignment as the truth
+        assert (
+            np.linalg.norm(ordered - truth, axis=1).max() < 1.5
+        )  # same assignment as the truth
 
 
 def test_retries_are_bounded():
-    out = run(SimulatedRig(projector_connected=False), replace(FAST, attempts=2, retry_delay_s=0.0))
+    out = run(
+        SimulatedRig(projector_connected=False),
+        replace(FAST, attempts=2, retry_delay_s=0.0),
+    )
     assert not out.ok and out.attempts == 2 and "after 2 attempts" in out.message
 
 
@@ -193,7 +247,9 @@ def test_save_load_roundtrip_and_corruption(tmp_path):
     save_calibration(res, p)
     back = load_calibration(p)
     assert np.allclose(back.H_cam_to_board, res.H_cam_to_board)
-    assert back.metrics["dots_mean_error_board_units"] == pytest.approx(res.metrics["dots_mean_error_board_units"])
+    assert back.metrics["dots_mean_error_board_units"] == pytest.approx(
+        res.metrics["dots_mean_error_board_units"]
+    )
     assert not list(p.parent.glob("*.tmp"))
     p.write_text("{not json")
     with pytest.raises(CalibrationError):

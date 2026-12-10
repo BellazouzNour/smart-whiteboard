@@ -35,6 +35,7 @@ intersection (sub-pixel board corners), reprojection error, smoothing.
 OpenCV kept (reliable, no need to rewrite): Canny, findContours, approxPolyDP,
 findChessboardCornersSB, warpPerspective.
 """
+
 from __future__ import annotations
 
 import json
@@ -90,9 +91,9 @@ def _normalizing_transform(pts: FloatArray) -> FloatArray:
     centroid = pts.mean(axis=0)
     mean_dist = np.linalg.norm(pts - centroid, axis=1).mean()
     s = np.sqrt(2.0) / mean_dist if mean_dist > 1e-12 else 1.0
-    return np.array([[s, 0.0, -s * centroid[0]],
-                     [0.0, s, -s * centroid[1]],
-                     [0.0, 0.0, 1.0]])
+    return np.array(
+        [[s, 0.0, -s * centroid[0]], [0.0, s, -s * centroid[1]], [0.0, 0.0, 1.0]]
+    )
 
 
 def estimate_homography(src: FloatArray, dst: FloatArray) -> FloatArray:
@@ -118,7 +119,10 @@ def estimate_homography(src: FloatArray, dst: FloatArray) -> FloatArray:
         raise CalibrationError("non-finite point coordinates")
 
     Ts, Td = _normalizing_transform(src), _normalizing_transform(dst)
-    s, d = apply_homography(Ts, src), apply_homography(Td, dst)  # Ts, Td are affine: w = 1
+    s, d = (
+        apply_homography(Ts, src),
+        apply_homography(Td, dst),
+    )  # Ts, Td are affine: w = 1
 
     A = np.zeros((2 * len(s), 8))
     b = np.zeros(2 * len(s))
@@ -128,7 +132,9 @@ def estimate_homography(src: FloatArray, dst: FloatArray) -> FloatArray:
         b[2 * i], b[2 * i + 1] = u, v
     h, _, rank, _ = np.linalg.lstsq(A, b, rcond=None)
     if rank < 8:
-        raise CalibrationError("degenerate point configuration (points aligned or repeated)")
+        raise CalibrationError(
+            "degenerate point configuration (points aligned or repeated)"
+        )
 
     Hn = np.append(h, 1.0).reshape(3, 3)
     H = np.linalg.inv(Td) @ Hn @ Ts
@@ -151,7 +157,7 @@ def homography_is_proper(H: FloatArray, points: FloatArray) -> bool:
 def reprojection_error(H: FloatArray, src: FloatArray, dst: FloatArray) -> float:
     """RMS distance (in destination units) between H(src) and dst."""
     diff = apply_homography(H, src) - np.asarray(dst, dtype=float).reshape(-1, 2)
-    return float(np.sqrt((diff ** 2).sum(axis=1).mean()))
+    return float(np.sqrt((diff**2).sum(axis=1).mean()))
 
 
 # =============================================================================
@@ -194,8 +200,10 @@ def order_corners(pts: FloatArray) -> FloatArray | None:
 
 def board_corners(spec: BoardSpec) -> FloatArray:
     """The 4 corners of the board coordinate system (TL, TR, BR, BL)."""
-    return np.array([[0, 0], [spec.width, 0], [spec.width, spec.height], [0, spec.height]],
-                    dtype=float)
+    return np.array(
+        [[0, 0], [spec.width, 0], [spec.width, spec.height], [0, spec.height]],
+        dtype=float,
+    )
 
 
 # =============================================================================
@@ -203,31 +211,41 @@ def board_corners(spec: BoardSpec) -> FloatArray:
 # =============================================================================
 @dataclass(frozen=True)
 class BoardDetectionConfig:
-    min_area_ratio: float = 0.10     # board area / image area: lower bound
-    max_area_ratio: float = 0.97     # upper bound (rejects "the whole image")
-    min_angle_deg: float = 60.0      # a rectangle seen in perspective keeps angles
-    max_angle_deg: float = 120.0     # not too far from 90 degrees
-    border_margin_px: int = 3        # corners on the image border = board cut off
+    min_area_ratio: float = 0.10  # board area / image area: lower bound
+    max_area_ratio: float = 0.97  # upper bound (rejects "the whole image")
+    min_angle_deg: float = 60.0  # a rectangle seen in perspective keeps angles
+    max_angle_deg: float = 120.0  # not too far from 90 degrees
+    border_margin_px: int = 3  # corners on the image border = board cut off
     blur_ksize: int = 5
     canny_low: int = 40
     canny_high: int = 120
-    approx_eps_ratio: float = 0.02   # approxPolyDP tolerance, fraction of the perimeter
-    refine: bool = True              # sub-pixel corners by line fitting (see refine_quad)
-    refine_band_px: int = 8          # edge pixels within this distance of a side are used
-    refine_trim_px: float = 1.5      # outlier rejection when fitting a side
+    approx_eps_ratio: float = 0.02  # approxPolyDP tolerance, fraction of the perimeter
+    refine: bool = True  # sub-pixel corners by line fitting (see refine_quad)
+    refine_band_px: int = 8  # edge pixels within this distance of a side are used
+    refine_trim_px: float = 1.5  # outlier rejection when fitting a side
 
 
-def _quad_is_plausible(quad: FloatArray, shape: tuple[int, int], cfg: BoardDetectionConfig) -> bool:
+def _quad_is_plausible(
+    quad: FloatArray, shape: tuple[int, int], cfg: BoardDetectionConfig
+) -> bool:
     """Geometric criteria: area, angles, board fully inside the image."""
     h, w = shape
-    if not cfg.min_area_ratio <= polygon_area(quad) / float(w * h) <= cfg.max_area_ratio:
+    if (
+        not cfg.min_area_ratio
+        <= polygon_area(quad) / float(w * h)
+        <= cfg.max_area_ratio
+    ):
         return False
     angles = quad_angles_deg(quad)
     if angles.min() < cfg.min_angle_deg or angles.max() > cfg.max_angle_deg:
         return False
     m = cfg.border_margin_px
-    return not (quad[:, 0].min() < m or quad[:, 1].min() < m
-                or quad[:, 0].max() > w - 1 - m or quad[:, 1].max() > h - 1 - m)
+    return not (
+        quad[:, 0].min() < m
+        or quad[:, 1].min() < m
+        or quad[:, 0].max() > w - 1 - m
+        or quad[:, 1].max() > h - 1 - m
+    )
 
 
 def _fit_line(pts: FloatArray) -> tuple[FloatArray, FloatArray]:
@@ -238,8 +256,13 @@ def _fit_line(pts: FloatArray) -> tuple[FloatArray, FloatArray]:
     return c, vt[0]
 
 
-def refine_quad(edges: np.ndarray, quad: FloatArray, band_px: int = 8, trim_px: float = 1.5,
-                end_ratio: float = 0.15) -> FloatArray | None:
+def refine_quad(
+    edges: np.ndarray,
+    quad: FloatArray,
+    band_px: int = 8,
+    trim_px: float = 1.5,
+    end_ratio: float = 0.15,
+) -> FloatArray | None:
     """Sub-pixel corners of a quadrilateral by fitting one line per side.
 
     approxPolyDP returns integer contour points, biased by the edge thickness. Here:
@@ -270,8 +293,11 @@ def refine_quad(edges: np.ndarray, quad: FloatArray, band_px: int = 8, trim_px: 
         n = np.array([-u[1], u[0]])
         rel = pts - a
         along, across = rel @ u, rel @ n
-        keep = ((along > end_ratio * length) & (along < (1 - end_ratio) * length)
-                & (np.abs(across) <= band_px))
+        keep = (
+            (along > end_ratio * length)
+            & (along < (1 - end_ratio) * length)
+            & (np.abs(across) <= band_px)
+        )
         sel = pts[keep]
         if len(sel) < 20:
             return None
@@ -298,7 +324,9 @@ def refine_quad(edges: np.ndarray, quad: FloatArray, band_px: int = 8, trim_px: 
     return out
 
 
-def find_board_quad(image_bgr: np.ndarray, cfg: BoardDetectionConfig | None = None) -> FloatArray | None:
+def find_board_quad(
+    image_bgr: np.ndarray, cfg: BoardDetectionConfig | None = None
+) -> FloatArray | None:
     """Find the board (a bright or framed rectangle) in a camera image.
 
     gray -> blur -> binary image (Canny edges, or Otsu threshold) -> contours ->
@@ -311,14 +339,18 @@ def find_board_quad(image_bgr: np.ndarray, cfg: BoardDetectionConfig | None = No
     gray = cv2.GaussianBlur(gray, (cfg.blur_ksize, cfg.blur_ksize), 0)
 
     edges_raw = cv2.Canny(gray, cfg.canny_low, cfg.canny_high)
-    edges = cv2.dilate(edges_raw, np.ones((3, 3), np.uint8), iterations=2)  # close small gaps
+    edges = cv2.dilate(
+        edges_raw, np.ones((3, 3), np.uint8), iterations=2
+    )  # close small gaps
     _, otsu = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
 
     best, best_area = None, 0.0
     for binary in (edges, otsu, cv2.bitwise_not(otsu)):
         contours, _ = cv2.findContours(binary, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
         for c in contours:
-            approx = cv2.approxPolyDP(c, cfg.approx_eps_ratio * cv2.arcLength(c, True), True)
+            approx = cv2.approxPolyDP(
+                c, cfg.approx_eps_ratio * cv2.arcLength(c, True), True
+            )
             if len(approx) != 4 or not cv2.isContourConvex(approx):
                 continue
             quad = order_corners(approx.reshape(4, 2))
@@ -358,10 +390,10 @@ class StableQuad:
         self._buf.append(np.asarray(quad, dtype=float))
         if len(self._buf) < self.n_frames:
             return None
-        stack = np.stack(self._buf)                       # (N, K, 2)
-        median = np.median(stack, axis=0)                 # (K, 2)
+        stack = np.stack(self._buf)  # (N, K, 2)
+        median = np.median(stack, axis=0)  # (K, 2)
         if np.linalg.norm(stack - median, axis=2).max() > self.max_dev_px:
-            self._buf.popleft()                           # slide the window, keep trying
+            self._buf.popleft()  # slide the window, keep trying
             return None
         return median
 
@@ -376,19 +408,24 @@ class PatternSpec:
 
     cols: int = 9
     rows: int = 6
-    margin_ratio: float = 0.06   # white margin around the pattern (needed for detection)
+    margin_ratio: float = 0.06  # white margin around the pattern (needed for detection)
 
 
-def _pattern_geometry(proj_size: tuple[int, int], spec: PatternSpec) -> tuple[int, int, int]:
+def _pattern_geometry(
+    proj_size: tuple[int, int], spec: PatternSpec
+) -> tuple[int, int, int]:
     """(square size s, x0, y0) of the chessboard centred in the projector image."""
     W, H = proj_size
-    nx, ny = spec.cols + 1, spec.rows + 1                      # number of squares
-    s = int(min(W * (1 - 2 * spec.margin_ratio) / nx, H * (1 - 2 * spec.margin_ratio) / ny))
+    nx, ny = spec.cols + 1, spec.rows + 1  # number of squares
+    s = int(
+        min(W * (1 - 2 * spec.margin_ratio) / nx, H * (1 - 2 * spec.margin_ratio) / ny)
+    )
     return s, (W - nx * s) // 2, (H - ny * s) // 2
 
 
-def make_chessboard_pattern(proj_size: tuple[int, int], spec: PatternSpec | None = None
-                            ) -> tuple[np.ndarray, FloatArray]:
+def make_chessboard_pattern(
+    proj_size: tuple[int, int], spec: PatternSpec | None = None
+) -> tuple[np.ndarray, FloatArray]:
     """Chessboard image to send to the projector + its inner corners (projector pixels).
 
     The corners are known exactly: they are the "known geometric positions" of the
@@ -406,26 +443,42 @@ def make_chessboard_pattern(proj_size: tuple[int, int], spec: PatternSpec | None
     for j in range(ny):
         for i in range(nx):
             if (i + j) % 2 == 0:
-                img[y0 + j * s: y0 + (j + 1) * s, x0 + i * s: x0 + (i + 1) * s] = 0
-    corners = np.array([[x0 + (i + 1) * s, y0 + (j + 1) * s]
-                        for j in range(spec.rows) for i in range(spec.cols)], dtype=float)
+                img[y0 + j * s : y0 + (j + 1) * s, x0 + i * s : x0 + (i + 1) * s] = 0
+    corners = np.array(
+        [
+            [x0 + (i + 1) * s, y0 + (j + 1) * s]
+            for j in range(spec.rows)
+            for i in range(spec.cols)
+        ],
+        dtype=float,
+    )
     return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR), corners
 
 
-def find_pattern_corners(image_bgr: np.ndarray, spec: PatternSpec | None = None) -> FloatArray | None:
+def find_pattern_corners(
+    image_bgr: np.ndarray, spec: PatternSpec | None = None
+) -> FloatArray | None:
     """Detect the projected chessboard in a camera image. (cols*rows, 2) or None."""
     spec = spec or PatternSpec()
     gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
     size = (spec.cols, spec.rows)
     ok, corners = cv2.findChessboardCornersSB(
-        gray, size, flags=cv2.CALIB_CB_NORMALIZE_IMAGE | cv2.CALIB_CB_ACCURACY)
+        gray, size, flags=cv2.CALIB_CB_NORMALIZE_IMAGE | cv2.CALIB_CB_ACCURACY
+    )
     if not ok:  # older detector as a second chance
         ok, corners = cv2.findChessboardCorners(
-            gray, size, flags=cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE)
+            gray,
+            size,
+            flags=cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE,
+        )
         if ok:
             corners = cv2.cornerSubPix(
-                gray, corners, (7, 7), (-1, -1),
-                (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01))
+                gray,
+                corners,
+                (7, 7),
+                (-1, -1),
+                (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01),
+            )
     return corners.reshape(-1, 2).astype(float) if ok else None
 
 
@@ -443,8 +496,13 @@ def pattern_difference_image(shown: np.ndarray, inverted: np.ndarray) -> np.ndar
     return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
 
 
-def order_pattern_corners(detected: FloatArray, known: FloatArray, diff_image_bgr: np.ndarray,
-                          proj_size: tuple[int, int], spec: PatternSpec | None = None) -> FloatArray:
+def order_pattern_corners(
+    detected: FloatArray,
+    known: FloatArray,
+    diff_image_bgr: np.ndarray,
+    proj_size: tuple[int, int],
+    spec: PatternSpec | None = None,
+) -> FloatArray:
     """Put the detected chessboard corners in the same order as the known ones.
 
     The detector may list the corners in reverse order (a 180-degree rotation of the
@@ -462,8 +520,12 @@ def order_pattern_corners(detected: FloatArray, known: FloatArray, diff_image_bg
     spec = spec or PatternSpec()
     s, _, _ = _pattern_geometry(proj_size, spec)
     gray = cv2.cvtColor(diff_image_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
-    black_c = known[0] + np.array([-0.5 * s, -0.5 * s])    # centre of square (0, 0): black
-    white_c = known[0] + np.array([+0.5 * s, -0.5 * s])    # centre of square (1, 0): white
+    black_c = known[0] + np.array(
+        [-0.5 * s, -0.5 * s]
+    )  # centre of square (0, 0): black
+    white_c = known[0] + np.array(
+        [+0.5 * s, -0.5 * s]
+    )  # centre of square (1, 0): white
 
     def sample(center_cam):
         x, y = float(center_cam[0]), float(center_cam[1])
@@ -477,15 +539,19 @@ def order_pattern_corners(detected: FloatArray, known: FloatArray, diff_image_bg
             H_proj_to_cam = np.linalg.inv(estimate_homography(cand, known))
         except (CalibrationError, np.linalg.LinAlgError):
             continue
-        b, w = (sample(apply_homography(H_proj_to_cam, [c])[0]) for c in (black_c, white_c))
+        b, w = (
+            sample(apply_homography(H_proj_to_cam, [c])[0]) for c in (black_c, white_c)
+        )
         if b is None or w is None:
             continue
-        margin = w - b                       # > 0 when the order is right
+        margin = w - b  # > 0 when the order is right
         if margin > best_margin:
             best, best_margin = cand, margin
     if best is None or best_margin < 10.0:
-        raise CalibrationError("cannot tell the orientation of the projected chessboard "
-                               "(black/white squares not distinguishable)")
+        raise CalibrationError(
+            "cannot tell the orientation of the projected chessboard "
+            "(black/white squares not distinguishable)"
+        )
     return best
 
 
@@ -497,12 +563,12 @@ class CalibrationResult:
     board_spec: BoardSpec
     camera_size: tuple[int, int]
     projector_size: tuple[int, int]
-    board_quad_cam: FloatArray            # (4, 2) TL TR BR BL, camera pixels
-    H_cam_to_board: FloatArray            # camera pixel -> board unit
-    H_cam_to_proj: FloatArray             # camera pixel -> projector pixel
-    proj_reproj_error_px: float           # chessboard fit error, in PROJECTOR pixels
-    board_in_projector_px: FloatArray     # (4, 2) board corners, in projector pixels
-    projector_covers_board: bool          # all 4 board corners inside the projector image
+    board_quad_cam: FloatArray  # (4, 2) TL TR BR BL, camera pixels
+    H_cam_to_board: FloatArray  # camera pixel -> board unit
+    H_cam_to_proj: FloatArray  # camera pixel -> projector pixel
+    proj_reproj_error_px: float  # chessboard fit error, in PROJECTOR pixels
+    board_in_projector_px: FloatArray  # (4, 2) board corners, in projector pixels
+    projector_covers_board: bool  # all 4 board corners inside the projector image
     metrics: dict[str, float] = field(default_factory=dict)  # validation numbers
 
     @property
@@ -517,9 +583,14 @@ class CalibrationResult:
         return H / H[2, 2]
 
 
-def compute_calibration(board_quad_cam: FloatArray, pattern_cam: FloatArray, pattern_proj: FloatArray,
-                        camera_size: tuple[int, int], projector_size: tuple[int, int],
-                        board_spec: BoardSpec | None = None) -> CalibrationResult:
+def compute_calibration(
+    board_quad_cam: FloatArray,
+    pattern_cam: FloatArray,
+    pattern_proj: FloatArray,
+    camera_size: tuple[int, int],
+    projector_size: tuple[int, int],
+    board_spec: BoardSpec | None = None,
+) -> CalibrationResult:
     """Combine the two measurements into one CalibrationResult.
 
     board_quad_cam : 4 board corners found in the camera image (TL TR BR BL).
@@ -546,15 +617,26 @@ def compute_calibration(board_quad_cam: FloatArray, pattern_cam: FloatArray, pat
     # do the 4 board corners fall inside the projected image?
     board_in_proj = apply_homography(H_cam_to_proj, board_quad_cam)
     pw, ph = projector_size
-    covers = bool(np.all((board_in_proj[:, 0] >= 0) & (board_in_proj[:, 0] <= pw - 1)
-                         & (board_in_proj[:, 1] >= 0) & (board_in_proj[:, 1] <= ph - 1)))
+    covers = bool(
+        np.all(
+            (board_in_proj[:, 0] >= 0)
+            & (board_in_proj[:, 0] <= pw - 1)
+            & (board_in_proj[:, 1] >= 0)
+            & (board_in_proj[:, 1] <= ph - 1)
+        )
+    )
 
     return CalibrationResult(
-        board_spec=spec, camera_size=camera_size, projector_size=projector_size,
+        board_spec=spec,
+        camera_size=camera_size,
+        projector_size=projector_size,
         board_quad_cam=board_quad_cam,
-        H_cam_to_board=H_cam_to_board, H_cam_to_proj=H_cam_to_proj,
-        proj_reproj_error_px=float(proj_err), board_in_projector_px=board_in_proj,
-        projector_covers_board=covers)
+        H_cam_to_board=H_cam_to_board,
+        H_cam_to_proj=H_cam_to_proj,
+        proj_reproj_error_px=float(proj_err),
+        board_in_projector_px=board_in_proj,
+        projector_covers_board=covers,
+    )
 
 
 def validate_mapping(result: CalibrationResult) -> dict[str, float]:
@@ -571,7 +653,9 @@ def validate_mapping(result: CalibrationResult) -> dict[str, float]:
     closed-loop check below (project dots, see them, map them).
     """
     spec = result.board_spec
-    corner_err = reprojection_error(result.H_cam_to_board, result.board_quad_cam, board_corners(spec))
+    corner_err = reprojection_error(
+        result.H_cam_to_board, result.board_quad_cam, board_corners(spec)
+    )
 
     q = result.board_quad_cam
     # diagonals TL-BR and TR-BL: solve q0 + t (q2 - q0) = q1 + s (q3 - q1)
@@ -579,18 +663,29 @@ def validate_mapping(result: CalibrationResult) -> dict[str, float]:
     try:
         t, _ = np.linalg.solve(A, q[1] - q[0])
     except np.linalg.LinAlgError as exc:
-        raise CalibrationError("degenerate board quadrilateral (parallel diagonals)") from exc
+        raise CalibrationError(
+            "degenerate board quadrilateral (parallel diagonals)"
+        ) from exc
     diag_cross = q[0] + t * (q[2] - q[0])
-    center_cam = apply_homography(result.H_board_to_cam, [[spec.width / 2, spec.height / 2]])[0]
+    center_cam = apply_homography(
+        result.H_board_to_cam, [[spec.width / 2, spec.height / 2]]
+    )[0]
     center_err = float(np.linalg.norm(diag_cross - center_cam))
 
     probe = np.array([[100.0, 50.0], [spec.width - 80.0, spec.height - 40.0]])
-    back = apply_homography(result.H_cam_to_board, apply_homography(result.H_board_to_cam, probe))
-    return {"corner_error_board_units": corner_err, "center_error_cam_px": center_err,
-            "roundtrip_error_board_units": float(np.abs(back - probe).max())}
+    back = apply_homography(
+        result.H_cam_to_board, apply_homography(result.H_board_to_cam, probe)
+    )
+    return {
+        "corner_error_board_units": corner_err,
+        "center_error_cam_px": center_err,
+        "roundtrip_error_board_units": float(np.abs(back - probe).max()),
+    }
 
 
-def warp_for_projector(interface_bgr: np.ndarray, result: CalibrationResult) -> np.ndarray:
+def warp_for_projector(
+    interface_bgr: np.ndarray, result: CalibrationResult
+) -> np.ndarray:
     """Pre-warp the interface so that, once projected, it fills the board exactly.
 
     Everything outside the board stays BLACK (= no light on the wall).
@@ -598,60 +693,84 @@ def warp_for_projector(interface_bgr: np.ndarray, result: CalibrationResult) -> 
     spec = result.board_spec
     if interface_bgr.shape[1] != spec.width or interface_bgr.shape[0] != spec.height:
         interface_bgr = cv2.resize(interface_bgr, (spec.width, spec.height))
-    return cv2.warpPerspective(interface_bgr, result.H_board_to_proj, result.projector_size,
-                               flags=cv2.INTER_LINEAR, borderValue=(0, 0, 0))
+    return cv2.warpPerspective(
+        interface_bgr,
+        result.H_board_to_proj,
+        result.projector_size,
+        flags=cv2.INTER_LINEAR,
+        borderValue=(0, 0, 0),
+    )
 
 
 @dataclass(frozen=True)
 class CalibrationLimits:
     """Thresholds above which a calibration is REFUSED (never saved, never used)."""
 
-    max_proj_reproj_px: float = 2.0         # chessboard fit, projector pixels
+    max_proj_reproj_px: float = 2.0  # chessboard fit, projector pixels
     require_projector_covers_board: bool = True
-    max_center_error_cam_px: float = 1.0    # algebraic checks (should be ~0)
+    max_center_error_cam_px: float = 1.0  # algebraic checks (should be ~0)
     max_roundtrip_error: float = 0.5
-    max_dot_mean_error: float = 6.0         # closed-loop check, board units
+    max_dot_mean_error: float = 6.0  # closed-loop check, board units
     max_dot_error: float = 12.0
 
 
-def check_projection_quality(result: CalibrationResult, limits: CalibrationLimits | None = None) -> list[str]:
+def check_projection_quality(
+    result: CalibrationResult, limits: CalibrationLimits | None = None
+) -> list[str]:
     """Reasons to refuse the projector calibration (empty list = accepted)."""
     lim = limits or CalibrationLimits()
     reasons = []
     if result.proj_reproj_error_px > lim.max_proj_reproj_px:
-        reasons.append(f"chessboard fit error {result.proj_reproj_error_px:.2f} projector px "
-                       f"> {lim.max_proj_reproj_px:.2f} (pattern badly detected, projection not planar "
-                       f"or strongly distorted)")
+        reasons.append(
+            f"chessboard fit error {result.proj_reproj_error_px:.2f} projector px "
+            f"> {lim.max_proj_reproj_px:.2f} (pattern badly detected, projection not planar "
+            f"or strongly distorted)"
+        )
     if lim.require_projector_covers_board and not result.projector_covers_board:
-        reasons.append("the projected image does not cover the whole board "
-                       "(move the projector back, zoom out or re-aim it)")
+        reasons.append(
+            "the projected image does not cover the whole board "
+            "(move the projector back, zoom out or re-aim it)"
+        )
     return reasons
 
 
-def check_validation_metrics(metrics: dict[str, float], limits: CalibrationLimits | None = None) -> list[str]:
+def check_validation_metrics(
+    metrics: dict[str, float], limits: CalibrationLimits | None = None
+) -> list[str]:
     """Reasons to refuse the mapping after validation (empty list = accepted)."""
     lim = limits or CalibrationLimits()
     reasons = []
     if metrics.get("center_error_cam_px", np.inf) > lim.max_center_error_cam_px:
-        reasons.append(f"diagonal-crossing check failed ({metrics.get('center_error_cam_px')} px)")
+        reasons.append(
+            f"diagonal-crossing check failed ({metrics.get('center_error_cam_px')} px)"
+        )
     if metrics.get("roundtrip_error_board_units", np.inf) > lim.max_roundtrip_error:
-        reasons.append(f"round-trip check failed ({metrics.get('roundtrip_error_board_units')} units)")
+        reasons.append(
+            f"round-trip check failed ({metrics.get('roundtrip_error_board_units')} units)"
+        )
     mean_e = metrics.get("dots_mean_error_board_units")
     max_e = metrics.get("dots_max_error_board_units")
     if mean_e is None or max_e is None:
         reasons.append("closed-loop validation was not performed")
     else:
         if mean_e > lim.max_dot_mean_error:
-            reasons.append(f"closed-loop mean error {mean_e:.1f} board units > {lim.max_dot_mean_error:.1f}")
+            reasons.append(
+                f"closed-loop mean error {mean_e:.1f} board units > {lim.max_dot_mean_error:.1f}"
+            )
         if max_e > lim.max_dot_error:
-            reasons.append(f"closed-loop max error {max_e:.1f} board units > {lim.max_dot_error:.1f}")
+            reasons.append(
+                f"closed-loop max error {max_e:.1f} board units > {lim.max_dot_error:.1f}"
+            )
     return reasons
 
 
 # ---- closed-loop validation: project dots at known board positions, look at them ----
-def make_validation_pattern(result: CalibrationResult, grid: tuple[int, int] = (3, 3),
-                            margin: float = 0.15, radius_px: float = 14.0
-                            ) -> tuple[np.ndarray, FloatArray]:
+def make_validation_pattern(
+    result: CalibrationResult,
+    grid: tuple[int, int] = (3, 3),
+    margin: float = 0.15,
+    radius_px: float = 14.0,
+) -> tuple[np.ndarray, FloatArray]:
     """Projector image with white dots drawn at known BOARD positions.
 
     Returns (BGR image for the projector, (N, 2) board positions of the dots). The
@@ -670,13 +789,24 @@ def make_validation_pattern(result: CalibrationResult, grid: tuple[int, int] = (
     img = np.zeros((ph, pw, 3), np.uint8)
     shift = 4  # sub-pixel drawing: coordinates in 1/16 pixel
     for x, y in proj_pts:
-        cv2.circle(img, (int(round(x * 16)), int(round(y * 16))), int(round(radius_px * 16)),
-                   (255, 255, 255), -1, cv2.LINE_AA, shift)
+        cv2.circle(
+            img,
+            (round(x * 16), round(y * 16)),
+            round(radius_px * 16),
+            (255, 255, 255),
+            -1,
+            cv2.LINE_AA,
+            shift,
+        )
     return img, board_pts
 
 
-def locate_dots(diff: np.ndarray, expected_cam: FloatArray, search_radius: int = 30,
-                min_contrast: float = 25.0) -> FloatArray | None:
+def locate_dots(
+    diff: np.ndarray,
+    expected_cam: FloatArray,
+    search_radius: int = 30,
+    min_contrast: float = 25.0,
+) -> FloatArray | None:
     """Sub-pixel centers of the projected dots in a camera difference image.
 
     diff         : (dots on) - (dots off), float gray, so only projected light remains.
@@ -688,7 +818,7 @@ def locate_dots(diff: np.ndarray, expected_cam: FloatArray, search_radius: int =
     r = int(search_radius)
     centers = []
     for ex, ey in expected_cam:
-        x0, y0 = int(round(ex)) - r, int(round(ey)) - r
+        x0, y0 = round(ex) - r, round(ey) - r
         x1, y1 = x0 + 2 * r + 1, y0 + 2 * r + 1
         if x0 < 0 or y0 < 0 or x1 > w or y1 > h:
             return None
@@ -699,11 +829,15 @@ def locate_dots(diff: np.ndarray, expected_cam: FloatArray, search_radius: int =
         weights = np.clip(win - 0.5 * peak, 0.0, None)
         total = float(weights.sum())
         yy, xx = np.mgrid[y0:y1, x0:x1]
-        centers.append((float((weights * xx).sum() / total), float((weights * yy).sum() / total)))
+        centers.append(
+            (float((weights * xx).sum() / total), float((weights * yy).sum() / total))
+        )
     return np.array(centers)
 
 
-def dot_errors(result: CalibrationResult, measured_cam: FloatArray, board_pts: FloatArray) -> FloatArray:
+def dot_errors(
+    result: CalibrationResult, measured_cam: FloatArray, board_pts: FloatArray
+) -> FloatArray:
     """Distance (board units) between the board position of each dot and where the
     camera -> board mapping puts the dot seen by the camera."""
     mapped = apply_homography(result.H_cam_to_board, measured_cam)
@@ -713,7 +847,9 @@ def dot_errors(result: CalibrationResult, measured_cam: FloatArray, board_pts: F
 # =============================================================================
 # 6. Saving / loading  (data/calibration/calibration.json)
 # =============================================================================
-def save_calibration(result: CalibrationResult, path: str | Path = DEFAULT_CALIBRATION_PATH) -> None:
+def save_calibration(
+    result: CalibrationResult, path: str | Path = DEFAULT_CALIBRATION_PATH
+) -> None:
     """Write the calibration atomically (a crash never leaves a half-written file)."""
     data = {
         "version": 1,
@@ -743,14 +879,18 @@ def load_calibration(path: str | Path = DEFAULT_CALIBRATION_PATH) -> Calibration
         d = json.loads(text)
         result = CalibrationResult(
             board_spec=BoardSpec(*d["board_spec"]),
-            camera_size=tuple(d["camera_size"]), projector_size=tuple(d["projector_size"]),
+            camera_size=tuple(d["camera_size"]),
+            projector_size=tuple(d["projector_size"]),
             board_quad_cam=np.array(d["board_quad_cam"], dtype=float).reshape(4, 2),
             H_cam_to_board=np.array(d["H_cam_to_board"], dtype=float).reshape(3, 3),
             H_cam_to_proj=np.array(d["H_cam_to_proj"], dtype=float).reshape(3, 3),
             proj_reproj_error_px=float(d["proj_reproj_error_px"]),
-            board_in_projector_px=np.array(d["board_in_projector_px"], dtype=float).reshape(4, 2),
+            board_in_projector_px=np.array(
+                d["board_in_projector_px"], dtype=float
+            ).reshape(4, 2),
             projector_covers_board=bool(d["projector_covers_board"]),
-            metrics={k: float(v) for k, v in d.get("metrics", {}).items()})
+            metrics={k: float(v) for k, v in d.get("metrics", {}).items()},
+        )
     except (KeyError, TypeError, ValueError) as exc:  # JSONDecodeError is a ValueError
         raise CalibrationError(f"corrupt calibration file {path}: {exc}") from exc
     for name in ("H_cam_to_board", "H_cam_to_proj"):
@@ -765,6 +905,5 @@ def check_camera_size(result: CalibrationResult, image_shape: tuple[int, ...]) -
     if (w, h) != tuple(result.camera_size):
         raise CalibrationError(
             f"camera delivers {w}x{h} but the calibration was made at "
-            f"{result.camera_size[0]}x{result.camera_size[1]}: calibrate again")
-
-
+            f"{result.camera_size[0]}x{result.camera_size[1]}: calibrate again"
+        )

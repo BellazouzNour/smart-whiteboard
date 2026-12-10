@@ -4,6 +4,7 @@ It renders what a camera would see: a wall, a white board, room light, and the l
 of whatever image is "projected". It is a SYNTHETIC check of the software, not a
 measurement on real hardware.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,8 +14,12 @@ import numpy as np
 
 CAM = (1280, 720)
 
-BOARD_QUAD = np.array([[210, 95], [1050, 130], [1080, 640], [190, 610]], dtype=float)   # TL TR BR BL
-PROJ_QUAD = np.array([[120, 40], [1150, 90], [1190, 690], [90, 650]], dtype=float)      # image of the projector frame
+BOARD_QUAD = np.array(
+    [[210, 95], [1050, 130], [1080, 640], [190, 610]], dtype=float
+)  # TL TR BR BL
+PROJ_QUAD = np.array(
+    [[120, 40], [1150, 90], [1190, 690], [90, 650]], dtype=float
+)  # image of the projector frame
 
 
 @dataclass
@@ -29,15 +34,29 @@ def homography_from(src, dst):
 
 
 class SimulatedRig:
-    def __init__(self, board_quad=BOARD_QUAD, proj_quad=PROJ_QUAD, proj_size=(1280, 720), ambient=0.6,
-                 gain=0.4, board_albedo=0.9, wall_albedo=0.5, noise=1.0, seed=0,
-                 projector_connected=True, drift_after_frames=None, drift_px=25.0):
+    def __init__(
+        self,
+        board_quad=BOARD_QUAD,
+        proj_quad=PROJ_QUAD,
+        proj_size=(1280, 720),
+        ambient=0.6,
+        gain=0.4,
+        board_albedo=0.9,
+        wall_albedo=0.5,
+        noise=1.0,
+        seed=0,
+        projector_connected=True,
+        drift_after_frames=None,
+        drift_px=25.0,
+    ):
         self.board_quad = np.asarray(board_quad, float)
         self.proj_size = proj_size
         pw, ph = proj_size
         proj_corners = np.array([[0, 0], [pw, 0], [pw, ph], [0, ph]], float)
         self.H_proj_to_cam = homography_from(proj_corners, proj_quad)
-        self.H_proj_to_cam_late = homography_from(proj_corners, np.asarray(proj_quad, float) + drift_px)
+        self.H_proj_to_cam_late = homography_from(
+            proj_corners, np.asarray(proj_quad, float) + drift_px
+        )
         self.ambient, self.gain, self.noise = ambient, gain, noise
         self.projector_connected = projector_connected
         self.drift_after_frames = drift_after_frames
@@ -61,7 +80,10 @@ class SimulatedRig:
     # CameraLike protocol
     def read(self):
         H = self.H_proj_to_cam
-        if self.drift_after_frames is not None and self._index >= self.drift_after_frames:
+        if (
+            self.drift_after_frames is not None
+            and self._index >= self.drift_after_frames
+        ):
             H = self.H_proj_to_cam_late
         proj = cv2.cvtColor(self._shown, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
         lit = cv2.warpPerspective(proj, H, CAM, flags=cv2.INTER_LINEAR, borderValue=0)
@@ -69,7 +91,9 @@ class SimulatedRig:
         img = self.albedo * (self.ambient + self.gain * lit) * 255.0
         img = img + self.rng.normal(0, self.noise, img.shape)
         img = np.clip(img, 0, 255).astype(np.uint8)
-        frame = Frame(cv2.cvtColor(img, cv2.COLOR_GRAY2BGR), self._index / 30.0, self._index)
+        frame = Frame(
+            cv2.cvtColor(img, cv2.COLOR_GRAY2BGR), self._index / 30.0, self._index
+        )
         self._index += 1
         return frame
 
@@ -83,6 +107,11 @@ class SimulatedRig:
 
     def board_to_cam(self, board_pts, board_size=(1280, 720)):
         w, h = board_size
-        H = homography_from(np.array([[0, 0], [w, 0], [w, h], [0, h]], float), self.board_quad)
-        p = np.hstack([np.asarray(board_pts, float), np.ones((len(board_pts), 1))]) @ H.T
+        H = homography_from(
+            np.array([[0, 0], [w, 0], [w, h], [0, h]], float), self.board_quad
+        )
+        p = (
+            np.hstack([np.asarray(board_pts, float), np.ones((len(board_pts), 1))])
+            @ H.T
+        )
         return p[:, :2] / p[:, 2:3]

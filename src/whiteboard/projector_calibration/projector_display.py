@@ -4,6 +4,7 @@ The calibration only needs "something that can show an image": the AutoCalibrato
 talks to the small ProjectorDisplay protocol, so tests can replace this window by a
 simulated projector.
 """
+
 from __future__ import annotations
 
 from typing import Protocol
@@ -28,11 +29,16 @@ class ProjectorWindow:
               e.g. (1920, 0) if the projector is to the right of a 1920-pixel laptop screen.
     """
 
-    def __init__(self, size: tuple[int, int] = (1280, 720), origin: tuple[int, int] = (0, 0),
-                 fullscreen: bool = True, name: str = "projector") -> None:
+    def __init__(
+        self,
+        size: tuple[int, int] = (1280, 720),
+        origin: tuple[int, int] = (0, 0),
+        fullscreen: bool = True,
+        name: str = "projector",
+    ) -> None:
         self.size, self.name = size, name
         cv2.namedWindow(name, cv2.WINDOW_NORMAL)
-        cv2.moveWindow(name, int(origin[0]), int(origin[1]))   # move BEFORE full screen
+        cv2.moveWindow(name, int(origin[0]), int(origin[1]))  # move BEFORE full screen
         if fullscreen:
             cv2.setWindowProperty(name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
         else:
