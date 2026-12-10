@@ -25,6 +25,7 @@ class CameraConfig:
     width: int = 1280
     height: int = 720
     fps: int = 30
+    mirror: bool = False  # flip each frame left-right (selfie view); keep False for calibration and mapping
 
 
 @dataclass(frozen=True)
@@ -87,7 +88,8 @@ class OpenCVCamera:
         ok, image = self._cap.read()
         if not ok:
             return None
-        image = cv2.flip(image, 1)  #use it only if you're using phone camera
+        if self.config.mirror:
+            image = cv2.flip(image, 1)
         frame = Frame(image=image, timestamp=time.monotonic(),
                       index=self._index)
         self._index += 1
