@@ -27,7 +27,13 @@ from whiteboard.rendering import Renderer, Scene
 from whiteboard.ui import UIManager
 
 from .config import AppConfig, load_config
-from .pointer import MousePointerSource, PointerSource
+from .pointer import (
+    DemoSetupError,
+    MousePointerSource,
+    PointerSource,
+    Sources,
+    _identity,
+)
 from .workspace import ASSETS_DIR, Workspace
 
 log = logging.getLogger(__name__)
@@ -39,15 +45,17 @@ POINTER_RADIUS = {
 }  # action setting:pointer:<name>
 
 
-def build_sources(
-    config: AppConfig, renderer: Renderer
-) -> tuple[PointerSource, InputSource]:
+def build_sources(config: AppConfig, renderer: Renderer) -> Sources:
     """The only place where the mode is read: who provides the pointer and the key events."""
     if config.mode == "dev":
-        return MousePointerSource(renderer, config.board), WindowKeyboardInput()
-    # demo: CameraPointerSource (camera -> HandTracker -> mapping) + GlobalKeyListener (the remote).
-    # To be written once calibration (03) and mapping (04) are merged.
-    raise NotImplementedError("demo mode is not wired yet: use mode: dev")
+        return Sources(
+            MousePointerSource(renderer, config.board), WindowKeyboardInput()
+        )
+    from .demo_sources import (
+        build_demo_sources,
+    )  # heavy imports (MediaPipe, pynput) only here
+
+    return build_demo_sources(config)
 
 
 class Application:
@@ -66,13 +74,17 @@ class Application:
     ) -> None:
         self.config = config
         self.renderer = Renderer(config.board, config.render)
+        self._output = _identity  # demo: pre-warp of the frame for the projector
         if pointer_source is None or input_source is None:
-            default_pointer, default_input = build_sources(config, self.renderer)
-            pointer_source = pointer_source or default_pointer
-            input_source = input_source or default_input
+            sources = build_sources(config, self.renderer)
+            pointer_source = pointer_source or sources.pointer
+            input_source = input_source or sources.input
+            self._output = sources.output
         self.pointer_source: PointerSource = pointer_source
         self.input_source: InputSource = input_source
-        self.click_generator = ClickGenerator(config.bindings)
+        self.click_generator = ClickGenerator(config.active_bindings)
+        # In demo mode the camera read already paces the loop: do not wait more than 1 ms here.
+        self._poll_ms = 1 if config.mode == "demo" else config.frame_delay_ms
         self.ui = UIManager(config.board)
         self.workspace = Workspace(
             config.board, self.ui, assets_dir, lesson_dirs, import_dir, chooser
@@ -83,10 +95,8 @@ class Application:
     def step(self) -> None:
         """Sample the pointer, show a frame, read the keys, run the clicks."""
         pointer = self.pointer_source.sample()
-        self.renderer.show(self.render(pointer))
-        key = self.renderer.poll(
-            self.config.frame_delay_ms
-        )  # refreshes the window, reads one key
+        self.renderer.show(self._output(self.render(pointer)))
+        key = self.renderer.poll(self._poll_ms)  # refreshes the window, reads one key
         if key in self.config.quit_keys:
             self.running = False
             return
@@ -95,6 +105,11 @@ class Application:
                 key
             )  # dev: the remote is simulated by two keys of the window
         self.update(pointer, self.input_source.poll())
+        if getattr(
+            self.pointer_source, "finished", False
+        ):  # camera lost or video ended
+            log.warning("the pointer source stopped: closing the application")
+            self.running = False
 
     def update(self, pointer: PointerSample, events: list[RawKeyEvent]) -> None:
         """Logic of one iteration (no window needed, so it is testable)."""
@@ -174,4 +189,8 @@ def main(argv: list[str] | None = None) -> None:
     config = load_config()
     if args.mode:
         config = replace(config, mode=args.mode)
-    Application(config).run()
+    try:
+        app = Application(config)
+    except DemoSetupError as error:
+        raise SystemExit(f"Cannot start in demo mode: {error}") from error
+    app.run()

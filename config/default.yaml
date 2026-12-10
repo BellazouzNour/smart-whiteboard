@@ -25,8 +25,16 @@ input:
   backend: keyboard       # keyboard (dev) | remote (final)
   left_click_key: n       # dev keys; replace with the real remote codes (docs/remote_keycodes.md)
   right_click_key: p
+  remote_left_click_key: page_down    # demo mode: "Next" button of the presentation remote
+  remote_right_click_key: page_up     # demo mode: "Previous" button (see docs/remote_keycodes.md)
+
 
 render:
   window_name: Smart Whiteboard
   fullscreen: false
   monitor_index: 0        # projector monitor in demo mode
+
+
+calibration:                          # written by: python demo/calibrate_projector.py
+  board_file: data/calibration/board.json            # camera -> board (used by the pointer)
+  projector_file: data/calibration/projector.json    # pre-warp of the interface; null = no pre-warp

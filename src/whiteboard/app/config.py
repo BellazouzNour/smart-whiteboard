@@ -22,6 +22,18 @@ MODES = ("dev", "demo")
 
 
 @dataclass(frozen=True)
+class CalibrationFiles:
+    """Where the calibrations written by ``demo/calibrate_projector.py`` are read (demo mode)."""
+
+    board_file: str = (
+        "data/calibration/board.json"  # camera -> board (used by the pointer)
+    )
+    projector_file: str | None = (
+        "data/calibration/projector.json"  # pre-warp; None = no pre-warp
+    )
+
+
+@dataclass(frozen=True)
 class AppConfig:
     """Everything the application needs to start. ``mode`` is read in ONE place (``application.py``)."""
 
@@ -29,6 +41,15 @@ class AppConfig:
     board: BoardSpec = field(default_factory=BoardSpec)
     bindings: KeyBindings = field(default_factory=KeyBindings)
     render: RenderConfig = field(default_factory=RenderConfig)
+    # Demo mode only. The remote sends Page Down (Next) and Page Up (Previous): docs/remote_keycodes.md
+    remote_bindings: KeyBindings = field(
+        default_factory=lambda: KeyBindings("page_down", "page_up")
+    )
+    calibration: CalibrationFiles = field(default_factory=CalibrationFiles)
+    # Raw YAML sections, turned into CameraConfig / HandTrackerConfig only in demo mode (the hand
+    # tracker imports MediaPipe, which dev mode must not need).
+    camera: dict[str, Any] = field(default_factory=dict)
+    hand_tracker: dict[str, Any] = field(default_factory=dict)
     frame_delay_ms: int = (
         15  # waitKey delay: also the pause between two loop iterations
     )
@@ -39,6 +60,11 @@ class AppConfig:
             raise ValueError(f"mode must be one of {MODES}, got {self.mode!r}")
         if self.frame_delay_ms < 1:
             raise ValueError(f"frame_delay_ms must be >= 1, got {self.frame_delay_ms}")
+
+    @property
+    def active_bindings(self) -> KeyBindings:
+        """The two click keys of the current mode: keyboard keys in dev, remote codes in demo."""
+        return self.remote_bindings if self.mode == "demo" else self.bindings
 
 
 def _resolve(path: str | Path) -> Path:
@@ -92,12 +118,24 @@ def config_from_dict(raw: dict[str, Any]) -> AppConfig:
         right_click=input_raw.get("right_click_key", KeyBindings.right_click),
         debounce_s=input_raw.get("debounce_s", KeyBindings.debounce_s),
     )
+    debounce = input_raw.get("debounce_s", KeyBindings.debounce_s)
+    remote_bindings = KeyBindings(
+        left_click=input_raw.get("remote_left_click_key", "page_down"),
+        right_click=input_raw.get("remote_right_click_key", "page_up"),
+        debounce_s=debounce,
+    )
     extra = {k: raw[k] for k in ("frame_delay_ms",) if k in raw}
     return AppConfig(
         mode=str(raw.get("mode", "dev")),
         board=_build(BoardSpec, dict(raw.get("board", {})), "board"),
         bindings=bindings,
         render=_build(RenderConfig, render_raw, "render"),
+        remote_bindings=remote_bindings,
+        calibration=_build(
+            CalibrationFiles, dict(raw.get("calibration", {})), "calibration"
+        ),
+        camera=dict(raw.get("camera", {})),
+        hand_tracker=dict(raw.get("hand_tracker", {})),
         **extra,
     )
 

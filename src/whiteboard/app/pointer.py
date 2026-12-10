@@ -9,10 +9,19 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Protocol
 
+import numpy as np
+from numpy.typing import NDArray
+
 from whiteboard.common.types import BoardSpec, PointerSample
+from whiteboard.input import InputSource
 from whiteboard.rendering import Renderer
+
+
+class DemoSetupError(RuntimeError):
+    """Demo mode cannot start (no calibration, camera busy...). The message says what to do."""
 
 
 class PointerSource(Protocol):
@@ -21,6 +30,21 @@ class PointerSource(Protocol):
         ...
 
     def close(self) -> None: ...
+
+
+def _identity(frame: NDArray[np.uint8]) -> NDArray[np.uint8]:
+    return frame
+
+
+@dataclass
+class Sources:
+    """What ``build_sources`` returns: who gives the pointer, the key events, and how a frame leaves."""
+
+    pointer: PointerSource
+    input: InputSource
+    output: Callable[[NDArray[np.uint8]], NDArray[np.uint8]] = (
+        _identity  # demo: pre-warp
+    )
 
 
 class MousePointerSource:
