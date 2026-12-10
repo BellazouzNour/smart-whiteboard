@@ -36,7 +36,8 @@ def order_corners(points: NDArray) -> NDArray[np.float64]:
     start=int(np.argmin(ordered[:,0]+ordered[:,1]))
     ordered=np.roll(ordered,-start,axis=0)
     # Ensure clockwise image order TL,TR,BR,BL.
-    cross=np.cross(ordered[1]-ordered[0],ordered[2]-ordered[1])
+    a, b = ordered[1] - ordered[0], ordered[2] - ordered[1]
+    cross = a[0] * b[1] - a[1] * b[0]  # 2D cross product (np.cross on 2D vectors is removed in NumPy 2)
     if cross < 0: ordered=ordered[[0,3,2,1]]
     # Reject crossed/concave ordering.
     if abs(cv2.contourArea(ordered.astype(np.float32))) < 1: raise ValueError("Degenerate corners")
