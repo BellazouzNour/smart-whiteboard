@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from whiteboard.app import AppConfig, Application
+from whiteboard.app import AppConfig, Application, CalibrationFiles
 from whiteboard.common.types import ClickEvent, ClickKind, PointerSample
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets"
@@ -231,3 +231,79 @@ def test_keys_pressed_while_the_picker_is_open_are_dropped(tmp_path):
     )
     app.apply(["documents:import"])
     assert app.input_source.poll() == []
+
+
+def test_command_line_options_win_over_the_configuration_files():
+    from whiteboard.app.application import apply_overrides
+
+    config = apply_overrides(
+        AppConfig(), mode="demo", input_backend="keyboard", no_projector=True
+    )
+    assert config.mode == "demo"
+    assert config.resolved_backend == "keyboard"
+    assert config.calibration.projector_file is None
+    assert apply_overrides(AppConfig()) == AppConfig()  # no option: nothing changes
+
+
+def test_start_up_line_tells_what_is_active():
+    from whiteboard.app.application import describe
+
+    desk = describe(
+        AppConfig(
+            mode="demo",
+            input_backend="keyboard",
+            calibration=CalibrationFiles(projector_file=None),
+        )
+    )
+    assert "camera" in desk and "window keys" in desk and "left=n" in desk and "off" in desk
+    final = describe(AppConfig(mode="demo"))
+    assert "remote" in final and "left=page_down" in final and "pre-warp: on" in final
+    assert "mouse" in describe(AppConfig(mode="dev"))
+
+
+def test_keyboard_backend_builds_window_keys_without_any_hardware():
+    from whiteboard.app.application import build_input_source
+    from whiteboard.input import WindowKeyboardInput
+
+    source = build_input_source(AppConfig(mode="demo", input_backend="keyboard"))
+    assert isinstance(source, WindowKeyboardInput)
+
+
+class _FakePointer:
+    def __init__(self) -> None:
+        self.closed = False
+
+    def sample(self):
+        return pointer((640.0, 360.0))
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_demo_pointer_keyboard_clicks_and_plain_output_can_be_combined(monkeypatch):
+    from whiteboard.app import demo_sources
+    from whiteboard.app.application import build_sources
+    from whiteboard.input import WindowKeyboardInput
+
+    fake = _FakePointer()
+    marker = object()
+    monkeypatch.setattr(demo_sources, "build_demo_pointer", lambda config: (fake, marker))
+    config = AppConfig(mode="demo", input_backend="keyboard")
+    sources = build_sources(config, None)  # the renderer is only used by the dev pointer
+    assert sources.pointer is fake and sources.output is marker
+    assert isinstance(sources.input, WindowKeyboardInput)
+
+
+def test_camera_is_released_when_the_remote_cannot_be_used(monkeypatch):
+    from whiteboard.app import DemoSetupError, application, demo_sources
+
+    fake = _FakePointer()
+    monkeypatch.setattr(demo_sources, "build_demo_pointer", lambda config: (fake, None))
+
+    def no_remote(config):
+        raise DemoSetupError("no keyboard backend")
+
+    monkeypatch.setattr(application, "build_input_source", no_remote)
+    with pytest.raises(DemoSetupError):
+        application.build_sources(AppConfig(mode="demo"), None)
+    assert fake.closed

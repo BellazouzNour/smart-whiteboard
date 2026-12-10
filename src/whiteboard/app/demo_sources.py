@@ -17,7 +17,7 @@ from whiteboard.calibration import CalibrationResult
 
 from .camera_pointer import CameraPointerSource
 from .config import AppConfig, _resolve
-from .pointer import DemoSetupError, Sources, _identity
+from .pointer import DemoSetupError, _identity
 
 RECALIBRATE = "run: python demo/calibrate_projector.py"
 CORNER_TOLERANCE_PX = (
@@ -95,8 +95,10 @@ def load_demo_calibration(
     return calibration, lambda frame: warp_for_projector(frame, projector)
 
 
-def build_demo_sources(config: AppConfig) -> Sources:
-    """Calibration, then camera, hand tracker and remote listener."""
+def build_demo_pointer(
+    config: AppConfig,
+) -> tuple[CameraPointerSource, Callable[[NDArray[np.uint8]], NDArray[np.uint8]]]:
+    """Calibration, camera and hand tracker. Returns the pointer source and the output pre-warp."""
     calibration, output = load_demo_calibration(config)
 
     from whiteboard.camera import CameraConfig, OpenCVCamera
@@ -122,12 +124,6 @@ def build_demo_sources(config: AppConfig) -> Sources:
         raise DemoSetupError(str(exc)) from exc
 
     tracker = PointerTracker(BoardMapper(calibration), calibration.board)
-    pointer = CameraPointerSource(camera, detector, tracker, calibration.image_size)
-    try:
-        from whiteboard.input import GlobalKeyListener
-
-        remote = GlobalKeyListener()
-    except Exception as exc:  # pynput missing, or no keyboard backend (e.g. no display)
-        pointer.close()
-        raise DemoSetupError(f"cannot listen to the remote keys: {exc}") from exc
-    return Sources(pointer, remote, output)
+    return CameraPointerSource(
+        camera, detector, tracker, calibration.image_size
+    ), output

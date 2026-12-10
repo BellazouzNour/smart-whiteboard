@@ -45,17 +45,83 @@ POINTER_RADIUS = {
 }  # action setting:pointer:<name>
 
 
-def build_sources(config: AppConfig, renderer: Renderer) -> Sources:
-    """The only place where the mode is read: who provides the pointer and the key events."""
-    if config.mode == "dev":
-        return Sources(
-            MousePointerSource(renderer, config.board), WindowKeyboardInput()
-        )
-    from .demo_sources import (
-        build_demo_sources,
-    )  # heavy imports (MediaPipe, pynput) only here
+def build_input_source(config: AppConfig) -> InputSource:
+    """Who gives the click events: two keys of the window, or the presentation remote."""
+    if config.resolved_backend == "keyboard":
+        return WindowKeyboardInput()
+    try:
+        from whiteboard.input import GlobalKeyListener
 
-    return build_demo_sources(config)
+        return GlobalKeyListener()
+    except Exception as exc:  # pynput missing, or no keyboard backend (e.g. no display)
+        raise DemoSetupError(
+            f"cannot listen to the remote keys: {exc} (to test without the remote: --input keyboard)"
+        ) from exc
+
+
+def build_sources(config: AppConfig, renderer: Renderer) -> Sources:
+    """The only place where the mode is read: who provides the pointer, the clicks and the output.
+
+    The three choices are independent: ``mode`` gives the pointer (mouse or camera + hand),
+    ``input.backend`` the clicks (keyboard or remote), ``calibration.projector_file`` the output
+    (pre-warped for the projector, or the plain interface on the computer screen).
+    """
+    if config.mode == "dev":
+        pointer: PointerSource = MousePointerSource(renderer, config.board)
+        output = _identity
+    else:
+        from .demo_sources import (
+            build_demo_pointer,
+        )  # heavy imports (MediaPipe) only here
+
+        pointer, output = build_demo_pointer(config)
+    try:
+        clicks = build_input_source(config)
+    except DemoSetupError:
+        pointer.close()  # release the camera before giving up
+        raise
+    return Sources(pointer, clicks, output)
+
+
+def describe(config: AppConfig) -> str:
+    """One line that tells the person what is active (printed at start-up)."""
+    keys = config.active_bindings
+    if config.resolved_backend == "keyboard":
+        clicks = f"window keys (left={keys.left_click}, right={keys.right_click}; the window needs the focus)"
+    else:
+        clicks = (
+            f"presentation remote (left={keys.left_click}, right={keys.right_click})"
+        )
+    parts = [
+        f"mode={config.mode}",
+        "pointer: " + ("mouse" if config.mode == "dev" else "camera + hand"),
+        "clicks: " + clicks,
+    ]
+    if config.mode == "demo":
+        projected = config.calibration.projector_file is not None
+        parts.append(
+            "projector pre-warp: " + ("on" if projected else "off (computer screen)")
+        )
+    return " | ".join(parts)
+
+
+def apply_overrides(
+    config: AppConfig,
+    *,
+    mode: str | None = None,
+    input_backend: str | None = None,
+    no_projector: bool = False,
+) -> AppConfig:
+    """Command line options win over the configuration files."""
+    if mode:
+        config = replace(config, mode=mode)
+    if input_backend:
+        config = replace(config, input_backend=input_backend)
+    if no_projector:
+        config = replace(
+            config, calibration=replace(config.calibration, projector_file=None)
+        )
+    return config
 
 
 class Application:
@@ -174,10 +240,20 @@ class Application:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Entry point: ``python -m whiteboard [--mode dev|demo] [--log]``."""
+    """Entry point: ``python -m whiteboard [--mode dev|demo] [--input keyboard|remote] [--no-projector] [--log]``."""
     parser = argparse.ArgumentParser(description="Smart Interactive Whiteboard")
     parser.add_argument(
         "--mode", choices=("dev", "demo"), help="override the mode of the config files"
+    )
+    parser.add_argument(
+        "--input",
+        choices=("keyboard", "remote"),
+        help="how clicks are made: window keys (n / p) or the presentation remote",
+    )
+    parser.add_argument(
+        "--no-projector",
+        action="store_true",
+        help="demo mode on the computer screen only: no pre-warp for the projector",
     )
     parser.add_argument(
         "--log", action="store_true", help="print the actions in the terminal"
@@ -186,11 +262,15 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(
         level=logging.DEBUG if args.log else logging.INFO, format="%(message)s"
     )
-    config = load_config()
-    if args.mode:
-        config = replace(config, mode=args.mode)
+    config = apply_overrides(
+        load_config(),
+        mode=args.mode,
+        input_backend=args.input,
+        no_projector=args.no_projector,
+    )
+    log.info(describe(config))
     try:
         app = Application(config)
     except DemoSetupError as error:
-        raise SystemExit(f"Cannot start in demo mode: {error}") from error
+        raise SystemExit(f"Cannot start: {error}") from error
     app.run()

@@ -19,6 +19,7 @@ from whiteboard.rendering import RenderConfig
 # src/whiteboard/app/config.py -> parents[3] is the repository root.
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MODES = ("dev", "demo")
+INPUT_BACKENDS = ("auto", "keyboard", "remote")
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,9 @@ class AppConfig:
     board: BoardSpec = field(default_factory=BoardSpec)
     bindings: KeyBindings = field(default_factory=KeyBindings)
     render: RenderConfig = field(default_factory=RenderConfig)
+    # How clicks are made: "keyboard" = two keys of the window, "remote" = the presentation remote
+    # (global key listener), "auto" = keyboard in dev mode, remote in demo mode.
+    input_backend: str = "auto"
     # Demo mode only. The remote sends Page Down (Next) and Page Up (Previous): docs/remote_keycodes.md
     remote_bindings: KeyBindings = field(
         default_factory=lambda: KeyBindings("page_down", "page_up")
@@ -58,13 +62,28 @@ class AppConfig:
     def __post_init__(self) -> None:
         if self.mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {self.mode!r}")
+        if self.input_backend not in INPUT_BACKENDS:
+            raise ValueError(
+                f"input.backend must be one of {INPUT_BACKENDS}, got {self.input_backend!r}"
+            )        
         if self.frame_delay_ms < 1:
             raise ValueError(f"frame_delay_ms must be >= 1, got {self.frame_delay_ms}")
 
     @property
+    def resolved_backend(self) -> str:
+        """"keyboard" or "remote": ``auto`` follows the mode."""
+        if self.input_backend != "auto":
+            return self.input_backend
+        return "keyboard" if self.mode == "dev" else "remote"
+
+    @property
     def active_bindings(self) -> KeyBindings:
-        """The two click keys of the current mode: keyboard keys in dev, remote codes in demo."""
-        return self.remote_bindings if self.mode == "demo" else self.bindings
+        """The two click keys in use: keyboard keys, or the codes sent by the remote."""
+        return (
+            self.bindings
+            if self.resolved_backend == "keyboard"
+            else self.remote_bindings
+        )
 
 
 def _resolve(path: str | Path) -> Path:
@@ -130,6 +149,7 @@ def config_from_dict(raw: dict[str, Any]) -> AppConfig:
         board=_build(BoardSpec, dict(raw.get("board", {})), "board"),
         bindings=bindings,
         render=_build(RenderConfig, render_raw, "render"),
+        input_backend=str(input_raw.get("backend", "auto")),
         remote_bindings=remote_bindings,
         calibration=_build(
             CalibrationFiles, dict(raw.get("calibration", {})), "calibration"
