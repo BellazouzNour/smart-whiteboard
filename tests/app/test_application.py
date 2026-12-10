@@ -39,9 +39,23 @@ def right(app: Application, xy) -> list[str]:
     return app.click(ClickEvent(ClickKind.RIGHT, xy, time.monotonic()))
 
 
-def test_demo_mode_is_not_wired_yet():
-    with pytest.raises(NotImplementedError):
-        Application(AppConfig(mode="demo"))
+def test_demo_mode_without_calibration_says_what_to_do(tmp_path):
+    from whiteboard.app import CalibrationFiles, DemoSetupError
+
+    config = AppConfig(
+        mode="demo", calibration=CalibrationFiles(str(tmp_path / "board.json"), None)
+    )
+    with pytest.raises(DemoSetupError, match="calibrate_projector"):
+        Application(config)
+
+
+def test_demo_mode_uses_the_remote_keys_and_dev_mode_the_keyboard_keys():
+    assert AppConfig().active_bindings.left_click == "n"
+    demo = AppConfig(mode="demo")
+    assert (demo.active_bindings.left_click, demo.active_bindings.right_click) == (
+        "page_down",
+        "page_up",
+    )
 
 
 def test_every_screen_renders_a_board_sized_frame(app):

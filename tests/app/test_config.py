@@ -62,3 +62,32 @@ def test_unknown_key_is_rejected():
 def test_invalid_mode_is_rejected():
     with pytest.raises(ValueError):
         AppConfig(mode="party")
+
+
+def test_remote_and_calibration_sections():
+    config = config_from_dict(
+        {
+            "mode": "demo",
+            "input": {
+                "remote_left_click_key": "page_up",
+                "remote_right_click_key": "page_down",
+            },
+            "calibration": {"board_file": "x/board.json", "projector_file": None},
+            "camera": {"source": 1},
+        }
+    )
+    assert config.active_bindings.left_click == "page_up"
+    assert (
+        config.calibration.projector_file is None
+        and config.calibration.board_file == "x/board.json"
+    )
+    assert config.camera == {"source": 1}
+
+
+def test_repository_default_file_has_the_demo_sections():
+    config = load_config()
+    assert config.remote_bindings.left_click == "page_down"
+    assert config.calibration.board_file.endswith("board.json")
+    assert (
+        config.camera["width"] == 1280 and config.hand_tracker["pointer_landmark"] == 8
+    )
