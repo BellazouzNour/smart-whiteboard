@@ -13,7 +13,7 @@ Text format of a ``text`` page (one paragraph per line):
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -41,14 +41,14 @@ DEFAULT_ASSETS = Path(__file__).resolve().parents[3] / "assets"  # <repo>/assets
 class LessonStyle:
     """Sizes and colors (BGR) of the lesson pages."""
 
-    bg_top: Color = (52, 36, 24)
-    bg_bottom: Color = (24, 16, 10)
-    color_title: Color = (255, 255, 255)
-    color_text: Color = (235, 235, 235)
-    color_accent: Color = (240, 200, 120)
-    color_formula_fill: Color = (84, 62, 44)
-    color_hint: Color = (160, 160, 160)
-    color_error: Color = (110, 110, 255)
+    bg_top: Color = (255, 252, 250)
+    bg_bottom: Color = (252, 240, 228)
+    color_title: Color = (80, 45, 25)
+    color_text: Color = (75, 55, 40)
+    color_accent: Color = (210, 100, 30)
+    color_formula_fill: Color = (253, 244, 235)
+    color_hint: Color = (150, 130, 115)
+    color_error: Color = (50, 50, 200)
     margin: int = 90
     title_scale: float = 1.7
     body_scale: float = (
@@ -61,6 +61,20 @@ class LessonStyle:
     footer_h: int = 70
     show_hint: bool = False  # footer hint about the remote buttons (the toolbar of the window replaces it)
     show_chrome: bool = True  # title bar of image pages and page number; False inside an application window
+
+    def scaled(self, k: float) -> "LessonStyle":
+        """The same style for a board ``k`` times bigger than 1280 x 720 (sizes and text grow with it)."""
+        if k == 1.0:
+            return self
+        return replace(
+            self,
+            margin=round(self.margin * k),
+            title_scale=self.title_scale * k,
+            body_scale=self.body_scale * k,
+            min_body_scale=self.min_body_scale * k,
+            body_top=round(self.body_top * k),
+            footer_h=round(self.footer_h * k),
+        )
 
 
 class LessonRenderer:
@@ -75,7 +89,8 @@ class LessonRenderer:
     ) -> None:
         self.board = board
         self.assets_dir = Path(assets_dir) if assets_dir is not None else DEFAULT_ASSETS
-        self.style = style or LessonStyle()
+        self.k = board.width / 1280  # everything grows with the board (1.0 for 1280 x 720)
+        self.style = (style or LessonStyle()).scaled(self.k)
         self.viewer = ImageViewer(
             board, viewer_config
         )  # `app` may call zoom_in / pan on it
@@ -93,7 +108,7 @@ class LessonRenderer:
         x = self.board.width * 5 // 12
         return Rect(
             x,
-            s.body_top - 30,
+            s.body_top - round(30 * self.k),
             self.board.width - x - s.margin // 2,
             self.board.height - s.body_top - s.footer_h + 10,
         )
@@ -126,14 +141,15 @@ class LessonRenderer:
     # ------------------------------------------------------------------ pieces
     def _draw_title(self, frame: NDArray[np.uint8], title: str) -> None:
         s = self.style
-        draw_text(frame, title, (s.margin, 70), s.title_scale, s.color_title, 3)
+        k = self.k
+        draw_text(frame, title, (s.margin, round(70 * k)), s.title_scale, s.color_title, max(3, round(3 * k)))
         draw_rounded_rect(
             frame,
             s.margin,
-            70 + text_size(title, s.title_scale, 3)[1] + 22,
-            120,
-            6,
-            3,
+            round(70 * k) + text_size(title, s.title_scale, 3)[1] + round(22 * k),
+            round(120 * k),
+            round(6 * k),
+            round(3 * k),
             fill=s.color_accent,
         )
 
@@ -145,7 +161,7 @@ class LessonRenderer:
             not s.show_chrome
         ):  # inside an application window the toolbar shows the page number
             return
-        y = self.board.height - 45
+        y = self.board.height - round(45 * self.k)
         if dark:
             fill_rect(
                 frame,
@@ -153,15 +169,15 @@ class LessonRenderer:
                 self.board.height - s.footer_h + 10,
                 self.board.width,
                 s.footer_h - 10,
-                (0, 0, 0),
-                alpha=0.5,
+                (255, 255, 255),
+                alpha=0.75,
             )
         label = f"{index + 1} / {count}"
         draw_text(
             frame,
             label,
-            (self.board.width - s.margin - text_size(label, 0.9, 2)[0], y),
-            0.9,
+            (self.board.width - s.margin - text_size(label, 0.9 * self.k, 2)[0], y),
+            0.9 * self.k,
             s.color_text,
             2,
         )
@@ -275,15 +291,15 @@ class LessonRenderer:
         area = self.draw_area
         self._draw_body(frame, content, area.x - 2 * s.margin + s.margin // 2, s.margin)
         draw_rounded_rect(
-            frame, area.x, area.y, area.w, area.h, 18, (36, 28, 22), s.color_accent, 3
+            frame, area.x, area.y, area.w, area.h, 18, (255, 255, 255), s.color_accent, 3
         )
         for gx in range(area.x + 40, area.x + area.w - 10, 40):  # faint squared paper
             fill_rect(
-                frame, gx, area.y + 6, 1, area.h - 12, (255, 255, 255), alpha=0.07
+                frame, gx, area.y + 6, 1, area.h - 12, (245, 235, 225), alpha=1.0
             )
         for gy in range(area.y + 40, area.y + area.h - 10, 40):
             fill_rect(
-                frame, area.x + 6, gy, area.w - 12, 1, (255, 255, 255), alpha=0.07
+                frame, area.x + 6, gy, area.w - 12, 1, (245, 235, 225), alpha=1.0
             )
 
     def _render_image(
@@ -321,7 +337,7 @@ class LessonRenderer:
             self.viewer.render().copy()
         )  # copy: the viewer's frame is a cache we must not draw on
         if s.show_chrome:
-            fill_rect(frame, 0, 0, self.board.width, 70, (0, 0, 0), alpha=0.55)
-            draw_text(frame, page.title, (s.margin // 2, 16), 1.2, s.color_title, 2)
+            fill_rect(frame, 0, 0, self.board.width, round(70 * self.k), (255, 255, 255), alpha=0.8)
+            draw_text(frame, page.title, (s.margin // 2, round(16 * self.k)), 1.2 * self.k, s.color_title, 2)
         self._draw_footer(frame, index, count, dark=True)
         return frame

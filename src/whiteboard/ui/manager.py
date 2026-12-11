@@ -70,7 +70,7 @@ GOTO_SCREEN = {
     "goto:settings": "settings",
 }
 DEFAULT_SELECTION: dict[str, object] = {
-    "color": "white",
+    "color": "blue",
     "stroke": "medium",
     "pen": False,
     "image": "0",
@@ -327,8 +327,18 @@ class UIManager:
         return self._hover_id
 
     # ------------------------------------------------------------------ drawing
+    _qt: object | None = None  # the PyQt6 painter, created on first use
+
     def draw(self, frame: NDArray[np.uint8], pointer: PointerSample | None) -> None:
-        """Draw the current screen on ``frame`` (see the module docstring for the order)."""
+        """Draw the current screen on ``frame`` with PyQt6 (see ``qt_render.py``)."""
+        from .qt_render import QtUIRenderer  # imported here: qt_render imports this module
+
+        if self._qt is None:
+            self._qt = QtUIRenderer()
+        self._qt.draw(self, frame, pointer)  # type: ignore[attr-defined]
+
+    def _draw_opencv(self, frame: NDArray[np.uint8], pointer: PointerSample | None) -> None:
+        """The first version of the drawing, with OpenCV only (kept for the tests and as a reference)."""
         self.hover(pointer)
         theme, ctx = self.theme, self.ctx
         if self.screen == "desktop":
@@ -439,11 +449,11 @@ class UIManager:
                 area.x + step, area.x + area.w - 6, step
             ):  # faint squared paper
                 fill_rect(
-                    frame, gx, area.y + 6, 1, area.h - 12, (255, 255, 255), alpha=0.05
+                    frame, gx, area.y + 6, 1, area.h - 12, theme.grid, alpha=1.0
                 )
             for gy in range(area.y + step, area.y + area.h - 6, step):
                 fill_rect(
-                    frame, area.x + 6, gy, area.w - 12, 1, (255, 255, 255), alpha=0.05
+                    frame, area.x + 6, gy, area.w - 12, 1, theme.grid, alpha=1.0
                 )
         elif self.screen in ("images", "lesson", "documents"):
             left = ctx.lx(196) if self.screen == "images" else 0
@@ -552,7 +562,7 @@ class UIManager:
             index = int(control.value or 0)
             thumb = self._thumbnails[index]
             blit(frame, thumb, control.rect.x, control.rect.y)
-            ring = theme.accent if selected else (150, 150, 150)
+            ring = theme.accent if selected else (200, 180, 160)
             draw_rounded_rect(
                 frame,
                 control.rect.x,

@@ -162,7 +162,7 @@ def test_reset_restores_the_defaults():
     assert click(ui, "reset") == ["app:reset"]
     assert (
         ui.screen == "desktop"
-        and ui.selected["color"] == "white"
+        and ui.selected["color"] == "blue"
         and ui.selected["stroke"] == "medium"
     )
 
@@ -215,12 +215,12 @@ def test_selected_color_has_a_ring_and_the_others_do_not():
         return tuple(int(v) for v in frame[int(cy), int(cx) + ring_offset])
 
     assert (
-        ring_pixel("color_white") == Theme().accent
+        max(abs(a - b) for a, b in zip(ring_pixel("color_blue"), Theme().accent)) < 16  # anti-aliased
         and ring_pixel("color_red") != Theme().accent
     )
     click(ui, "color_red")
     assert (
-        ring_pixel("color_red") == Theme().accent
+        max(abs(a - b) for a, b in zip(ring_pixel("color_red"), Theme().accent)) < 16  # anti-aliased
         and ring_pixel("color_white") != Theme().accent
     )
 

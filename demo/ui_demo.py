@@ -3,6 +3,7 @@
 Usage (from the repository root):
     python demo/ui_demo.py                 # window: the mouse is the pointer
     python demo/ui_demo.py --log           # also print the actions in the terminal
+    python demo/ui_demo.py --fullscreen --size 1920x1080   # sharp full screen: use your screen size
     python demo/ui_demo.py --tour out_dir  # save a picture of each screen, no window
 
 Keys in the window (dev mode): n = left click (Next), p = right click (Previous), q or ESC = quit.
@@ -50,7 +51,7 @@ ASSETS = Path(__file__).resolve().parents[1] / "assets"
 IMAGES = ["pythagore_triangle.png", "pythagore_carres.png", "sample_diagram.png"]
 POINTER_RADIUS = {"small": 6, "medium": 10, "large": 16}
 ZOOM_STEP = {"slow": 1.25, "normal": 1.5, "fast": 2.0}
-BACKGROUND = (24, 16, 10)
+BACKGROUND = (250, 248, 245)  # light, like the interface
 
 
 class DemoApp:
@@ -168,7 +169,7 @@ class DemoApp:
         elif action.startswith("image:select:"):
             self.ui.select("image", int(action.rsplit(":", 1)[1]))
         elif action.startswith("setting:pointer:"):
-            size = POINTER_RADIUS[action.rsplit(":", 1)[1]]
+            size = round(POINTER_RADIUS[action.rsplit(":", 1)[1]] * BOARD.width / 1280)
             self.renderer.config = replace(self.renderer.config, pointer_radius=size)
         elif action.startswith("setting:zoom:"):
             self._zoom_step = ZOOM_STEP[action.rsplit(":", 1)[1]]
@@ -343,12 +344,26 @@ def main() -> None:
         type=Path,
         help="save a picture of each screen in this folder and exit",
     )
+    parser.add_argument(
+        "--size",
+        default="1280x720",
+        help="board size in pixels, WIDTHxHEIGHT. Use the resolution of your screen or projector\n"
+        "(for example 1920x1080) so that nothing is stretched and the text stays sharp",
+    )
+    parser.add_argument("--fullscreen", action="store_true", help="open in full screen")
     args = parser.parse_args()
+    global BOARD
+    width, height = (int(v) for v in args.size.lower().split("x"))
+    BOARD = BoardSpec(width, height)
     if args.tour is not None:
         run_tour(args.tour)
         return
     app = DemoApp(log=args.log)
     renderer = app.renderer
+    scale = BOARD.width / 1280  # the pointer grows with the board
+    renderer.config = replace(renderer.config, pointer_radius=round(10 * scale))
+    if args.fullscreen:
+        renderer.set_fullscreen(True)
     while True:
         xy = renderer.mouse_position or (BOARD.width / 2, BOARD.height / 2)
         renderer.show(app.frame(xy))

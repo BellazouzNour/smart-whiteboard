@@ -75,7 +75,7 @@ def test_pointer_at_border_or_outside_does_not_crash():
 def test_pointer_coordinates_are_rounded_to_pixels():
     f = np.zeros((50, 50, 3), dtype=np.uint8)
     draw_pointer(f, (24.6, 24.4), True, RenderConfig(pointer_radius=3))
-    assert tuple(f[24, 25]) == (0, 255, 255)
+    assert tuple(f[24, 25]) == (40, 40, 220)
 
 
 def test_debug_overlay_off_by_default_and_on_when_asked():

@@ -1,4 +1,4 @@
-"""Scene composition and window display (subsystem 07)."""
+"""Scene composition and window display (subsystem 07). The window is a PyQt6 widget (``qt_window``)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-import cv2
 import numpy as np
 from numpy.typing import NDArray
 
@@ -28,8 +27,8 @@ class RenderConfig:
     fullscreen: bool = False
     monitor_index: int = 0  # projector monitor
     pointer_radius: int = 10
-    pointer_color: Color = (0, 255, 255)  # BGR (yellow)
-    background: Color = (20, 20, 20)  # dark background helps pointer detection
+    pointer_color: Color = (40, 40, 220)  # BGR (red, visible on a white board)
+    background: Color = (250, 248, 245)  # light background (white board look)
     show_debug: bool = False  # NEW (needs spec update): fps + coordinates
 
 
@@ -52,7 +51,7 @@ def draw_pointer(
     cx, cy = round(xy[0]), round(xy[1])
     r = config.pointer_radius
     if visible:
-        draw_ring(frame, cx, cy, r + 3, 2, (255, 255, 255))
+        draw_ring(frame, cx, cy, r + 3, 2, (80, 45, 25))
         draw_disk(frame, cx, cy, r, config.pointer_color)
     else:
         dim = tuple(int(c * LOST_DIM_FACTOR) for c in config.pointer_color)
@@ -69,7 +68,7 @@ class Renderer:
     def __init__(self, board: BoardSpec, config: RenderConfig | None = None) -> None:
         self.board = board
         self.config = config or RenderConfig()
-        self._window_open = False
+        self._window = None  # the PyQt6 window, created by the first ``show``
         self._mouse_xy: Point | None = None
         self._last_compose: float | None = None
         self._fps = 0.0
@@ -114,21 +113,19 @@ class Renderer:
         draw_text(frame, coords, (10, 34), 0.6, (0, 255, 0), 1)
 
     # ------------------------------------------------------------------ window
-    def _ensure_window(self) -> None:
-        if self._window_open:
-            return
-        cv2.namedWindow(self.config.window_name, cv2.WINDOW_NORMAL)
-        cv2.setMouseCallback(self.config.window_name, self._on_mouse)
-        self._window_open = True
-        self.set_fullscreen(self.config.fullscreen)
+    def _ensure_window(self):
+        if self._window is None:
+            from .qt_window import BoardWindow  # imported here: only a real display needs Qt widgets
 
-    def _on_mouse(self, event: int, x: int, y: int, flags: int, param: object) -> None:
-        """Remember the mouse position (board units); used as the pointer in dev mode."""
-        self._mouse_xy = (float(x), float(y))
+            self._window = BoardWindow(self.config.window_name, self.board)
+            self._window.set_fullscreen(self.config.fullscreen, self.config.monitor_index)
+        return self._window
 
     @property
     def mouse_position(self) -> Point | None:
         """Last mouse position over the window in board units (None before any move)."""
+        if self._window is not None and self._window.mouse_xy is not None:
+            return self._window.mouse_xy
         return self._mouse_xy
 
     def show(self, frame: NDArray[np.uint8]) -> None:
@@ -136,38 +133,28 @@ class Renderer:
         expected = (self.board.height, self.board.width, 3)
         if frame.shape != expected:
             raise ValueError(f"frame must have shape {expected}, got {frame.shape}")
-        self._ensure_window()
-        cv2.imshow(self.config.window_name, frame)
+        self._ensure_window().set_frame(frame)
 
     def poll(self, delay_ms: int = 1) -> int:
-        """Let the window refresh and return the pressed key code, or -1 if none.
+        """Let the window handle its events and return the pressed key code, or -1 if none.
 
-        OpenCV only redraws the window (and delivers key/mouse events) inside waitKey,
-        so the main loop must call this once per iteration. In dev mode the app reads
-        its two click keys and the quit key from this return value.
+        The main loop must call this once per iteration: it is the pause between two frames and
+        the place where key presses and mouse moves are received. In dev mode the app reads its
+        two click keys and the quit key from this return value (closing the window gives 27).
         """
-        key = cv2.waitKey(max(1, delay_ms))
-        return -1 if key == -1 else key & 0xFF
+        if self._window is None:
+            return -1
+        return self._window.poll(delay_ms)
 
     def set_fullscreen(self, on: bool) -> None:
-        """Switch fullscreen on or off, on the configured monitor when it can be found."""
-        self._ensure_window()
-        name = self.config.window_name
-        if on:
-            origin = _monitor_origin(self.config.monitor_index)
-            if origin is not None:
-                cv2.moveWindow(
-                    name, origin[0], origin[1]
-                )  # fullscreen happens on that monitor
-            cv2.setWindowProperty(name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
-        else:
-            cv2.setWindowProperty(name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_NORMAL)
+        """Switch fullscreen on or off, on the configured monitor when it exists."""
+        self._ensure_window().set_fullscreen(on, self.config.monitor_index)
 
     def close(self) -> None:
-        """Destroy the window (safe to call twice)."""
-        if self._window_open:
-            cv2.destroyWindow(self.config.window_name)
-            self._window_open = False
+        """Close the window (safe to call twice)."""
+        if self._window is not None:
+            self._window.close()
+            self._window = None
 
 
 def _monitor_origin(index: int) -> tuple[int, int] | None:

@@ -90,10 +90,24 @@ def draw_desktop_icons(
                 area.w,
                 area.h,
                 max(4, ctx.px(10)),
-                (255, 220, 170),
-                (255, 235, 200),
+                theme.fill_hover,
+                theme.outline_hover,
                 1,
-                alpha=0.3 if icon.id == pressed_id else 0.22,
+                alpha=0.9 if icon.id == pressed_id else 0.7,
+            )
+        else:  # a light tile behind each icon, so white icons stay visible on a white wall
+            area = icon_rect(ctx, i)
+            draw_rounded_rect(
+                frame,
+                area.x,
+                area.y,
+                area.w,
+                area.h,
+                max(4, ctx.px(10)),
+                theme.fill_normal,
+                theme.outline_normal,
+                1,
+                alpha=0.85,
             )
         draw_icon(frame, icon.id, cx, cy, ctx.s)
         label_xy = (cx, cy + ctx.px(62))
@@ -102,7 +116,7 @@ def draw_desktop_icons(
             icon.label,
             (label_xy[0] + 1, label_xy[1] + 2),
             0.8 * ctx.s,
-            (10, 8, 6),
+            theme.label_outline,
             3,
             "center",
         )  # soft outline for readability

@@ -16,29 +16,31 @@ DESIGN_W, DESIGN_H = 1280, 720
 
 @dataclass(frozen=True)
 class Theme:
-    """Colors (BGR) and small sizes. A dark navy and blue palette: readable from far away."""
+    """Colors (BGR) and small sizes. A light palette: mostly white with soft blue accents."""
 
-    bar: Color = (20, 14, 10)  # title bar, taskbar, toolbar
-    bar_alpha: float = 0.9
-    panel: Color = (30, 22, 16)
-    canvas: Color = (30, 24, 20)
-    bg_top: Color = (52, 36, 24)  # background of the application windows
-    bg_bottom: Color = (24, 16, 10)
-    wall_top: Color = (70, 46, 28)  # desktop wallpaper
-    wall_bottom: Color = (30, 20, 12)
-    wall_glow: Color = (140, 100, 62)
-    watermark: Color = (205, 185, 160)
-    fill_normal: Color = (84, 62, 44)
-    fill_hover: Color = (160, 112, 52)
-    fill_pressed: Color = (86, 170, 70)
-    fill_disabled: Color = (52, 44, 38)
-    outline_normal: Color = (130, 104, 78)
-    outline_hover: Color = (240, 200, 120)
-    outline_pressed: Color = (170, 235, 150)
-    accent: Color = (240, 200, 120)
-    text: Color = (255, 255, 255)
-    text_dim: Color = (190, 190, 190)
-    text_disabled: Color = (120, 112, 104)
+    bar: Color = (252, 243, 232)  # title bar, taskbar, toolbar (very light blue)
+    bar_alpha: float = 0.95
+    panel: Color = (253, 249, 245)
+    canvas: Color = (255, 255, 255)  # drawing area: white like a real board
+    bg_top: Color = (255, 252, 250)  # background of the application windows
+    bg_bottom: Color = (252, 240, 228)
+    wall_top: Color = (255, 255, 255)  # desktop wallpaper
+    wall_bottom: Color = (250, 232, 214)
+    wall_glow: Color = (252, 226, 196)
+    watermark: Color = (205, 175, 150)
+    fill_normal: Color = (253, 244, 235)
+    fill_hover: Color = (250, 220, 190)
+    fill_pressed: Color = (190, 232, 180)
+    fill_disabled: Color = (243, 240, 238)
+    outline_normal: Color = (225, 190, 155)
+    outline_hover: Color = (220, 120, 40)
+    outline_pressed: Color = (90, 160, 60)
+    accent: Color = (210, 100, 30)  # strong blue
+    text: Color = (80, 45, 25)  # dark navy: readable on white
+    text_dim: Color = (135, 110, 95)
+    text_disabled: Color = (190, 175, 165)
+    grid: Color = (245, 235, 225)  # squared paper lines of the drawing area
+    label_outline: Color = (255, 255, 255)  # halo behind the desktop icon names
     radius: int = 12  # corner radius of the buttons (design units)
     hit_margin: int = 4  # a click this close to a button still hits it (design units)
     press_seconds: float = 0.25  # how long the "pressed" color stays

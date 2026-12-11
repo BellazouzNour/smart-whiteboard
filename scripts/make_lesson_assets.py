@@ -21,9 +21,11 @@ from whiteboard.common.drawing import draw_text, vertical_gradient
 
 OUT = ROOT / "assets" / "images"
 W, H = 1600, 900
-BG_TOP, BG_BOTTOM = (52, 36, 24), (24, 16, 10)  # BGR, same palette as the interface
+BG_TOP, BG_BOTTOM = (255, 252, 250), (252, 240, 228)  # BGR, same light palette as the interface
 BLUE, GREEN, ORANGE = (210, 130, 60), (110, 190, 90), (70, 120, 235)  # BGR: AB, AC, BC
 WHITE = (255, 255, 255)
+DARK = (80, 45, 25)  # BGR, dark navy text on the light background
+GREY = (135, 110, 95)  # BGR, secondary text
 
 
 def canvas() -> np.ndarray:
@@ -45,26 +47,26 @@ def triangle_figure() -> np.ndarray:
     a, b, c = (560, 700), (560 + 4 * u, 700), (560, 700 - 3 * u)
     overlay = img.copy()
     cv2.fillPoly(
-        overlay, [np.array([a, b, c], dtype=np.int32)], (90, 80, 70), cv2.LINE_AA
+        overlay, [np.array([a, b, c], dtype=np.int32)], (250, 232, 214), cv2.LINE_AA
     )
     cv2.addWeighted(overlay, 0.6, img, 0.4, 0, img)
     for p, q, color in ((a, b, BLUE), (a, c, GREEN), (b, c, ORANGE)):
         cv2.line(img, p, q, color, 9, cv2.LINE_AA)
     cv2.rectangle(
-        img, (a[0], a[1] - 46), (a[0] + 46, a[1]), WHITE, 3, cv2.LINE_AA
+        img, (a[0], a[1] - 46), (a[0] + 46, a[1]), DARK, 3, cv2.LINE_AA
     )  # right angle mark
     for name, (x, y), dx, dy in (
         ("A", a, -70, 15),
         ("B", b, 25, 15),
         ("C", c, -25, -75),
     ):
-        draw_text(img, name, (x + dx, y + dy), 2.0, WHITE, 3)
-    draw_text(img, "angle droit en A", (a[0] - 430, a[1] - 135), 1.1, WHITE, 2)
+        draw_text(img, name, (x + dx, y + dy), 2.0, DARK, 3)
+    draw_text(img, "angle droit en A", (a[0] - 430, a[1] - 135), 1.1, DARK, 2)
     cv2.arrowedLine(
         img,
         (a[0] - 200, a[1] - 60),
         (a[0] - 52, a[1] - 30),
-        WHITE,
+        DARK,
         2,
         cv2.LINE_AA,
         tipLength=0.15,
@@ -80,7 +82,7 @@ def triangle_figure() -> np.ndarray:
         "Les deux côtés de l'angle droit : AB et AC",
         (60, 115),
         1.0,
-        (200, 200, 200),
+        GREY,
         2,
     )
     return img
@@ -125,27 +127,27 @@ def squares_figure() -> np.ndarray:
             1,
             cv2.LINE_AA,
         )
-    polygon(img, [a, b, c], (70, 70, 70))  # the triangle, on top
+    polygon(img, [a, b, c], (250, 235, 220))  # the triangle, on top
     for name, (x, y), dx, dy in (
         ("A", a, 10, -45),
         ("B", b, 12, 8),
         ("C", c, -50, -40),
     ):
-        draw_text(img, name, (x + dx, y + dy), 1.3, WHITE, 2)
+        draw_text(img, name, (x + dx, y + dy), 1.3, DARK, 2)
     draw_text(
         img, "3² = 9", (x0 - 3 * u // 2, y0 - 3 * u // 2), 1.2, WHITE, 2, "center"
     )
     draw_text(img, "4² = 16", (x0 + 2 * u, y0 + 2 * u), 1.4, WHITE, 2, "center")
     centre = (sum(p[0] for p in sq_bc) // 4, sum(p[1] for p in sq_bc) // 4)
     draw_text(img, "5² = 25", centre, 1.5, WHITE, 2, "center")
-    draw_text(img, "Les aires :", (1140, 280), 1.3, (200, 200, 200), 2)
-    draw_text(img, "9 + 16 = 25", (1140, 360), 1.8, WHITE, 3)
-    draw_text(img, "3² + 4² = 5²", (1140, 450), 1.8, WHITE, 3)
+    draw_text(img, "Les aires :", (1140, 280), 1.3, GREY, 2)
+    draw_text(img, "9 + 16 = 25", (1140, 360), 1.8, DARK, 3)
+    draw_text(img, "3² + 4² = 5²", (1140, 450), 1.8, DARK, 3)
     draw_text(
-        img, "Le grand carré a la même aire", (1140, 560), 1.0, (200, 200, 200), 2
+        img, "Le grand carré a la même aire", (1140, 560), 1.0, GREY, 2
     )
     draw_text(
-        img, "que les deux autres ensemble.", (1140, 600), 1.0, (200, 200, 200), 2
+        img, "que les deux autres ensemble.", (1140, 600), 1.0, GREY, 2
     )
     return img
 

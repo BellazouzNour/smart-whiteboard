@@ -8,7 +8,7 @@ from whiteboard.common.types import BoardSpec
 from whiteboard.content import ImageViewer, ViewerConfig
 
 BOARD = BoardSpec(1280, 720)
-BG = (20, 20, 20)
+BG = (250, 244, 238)  # light background of the viewer
 
 
 def halves(h=100, w=200):
@@ -64,7 +64,7 @@ def test_tiny_and_extreme_images_do_not_crash():
 def test_no_image_shows_background_and_a_message():
     v = viewer()
     f = v.render()
-    assert f.shape == (720, 1280, 3) and (f != 20).any()
+    assert f.shape == (720, 1280, 3) and (f != 250).any()
     assert not v.has_image and v.scale == 0.0 and v.image_xy_at((5, 5)) is None
 
 

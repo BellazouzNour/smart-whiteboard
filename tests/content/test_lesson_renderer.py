@@ -155,11 +155,11 @@ def test_draw_page_has_an_empty_area_on_the_right_and_text_on_the_left():
     a = r.draw_area
     assert a.x > 400 and a.x + a.w <= 1280 and a.y + a.h <= 720
     assert tuple(frame[a.y + a.h // 2 + 3, a.x + a.w // 2 + 3]) == (
-        36,
-        28,
-        22,
+        255,
+        255,
+        255,
     )  # empty area color
-    assert frame[200:260, 90:420].max() > 200  # instruction text on the left
+    assert frame[200:260, 90:420].min() < 150  # dark instruction text on the left
 
 
 # ---- image pages --------------------------------------------------------------------

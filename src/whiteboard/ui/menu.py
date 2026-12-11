@@ -48,16 +48,15 @@ class MenuStyle:
     radius: int = 14  # corner radius of the buttons
     label_scale: float = 1.2  # text size of the button labels
     shadow_offset: int = 5  # drop shadow under each button (0 = none)
-    # Colors are BGR. A dark navy / blue palette: readable from far away, not glaring on a
-    # white board, and far from skin tones.
-    color_normal: Color = (84, 62, 44)
-    color_hover: Color = (160, 112, 52)
-    color_pressed: Color = (86, 170, 70)
-    color_outline: Color = (130, 104, 78)
-    color_outline_hover: Color = (240, 200, 120)
-    color_outline_pressed: Color = (170, 235, 150)
-    color_accent: Color = (240, 200, 120)  # underline of the title
-    color_text: Color = (255, 255, 255)
+    # Colors are BGR. A light palette (white and soft blue), same as ``ui.theme.Theme``.
+    color_normal: Color = (253, 244, 235)
+    color_hover: Color = (250, 220, 190)
+    color_pressed: Color = (190, 232, 180)
+    color_outline: Color = (225, 190, 155)
+    color_outline_hover: Color = (220, 120, 40)
+    color_outline_pressed: Color = (90, 160, 60)
+    color_accent: Color = (210, 100, 30)  # underline of the title
+    color_text: Color = (80, 45, 25)
 
     def __post_init__(self) -> None:
         if (

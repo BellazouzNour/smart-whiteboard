@@ -108,7 +108,7 @@ def draw_swatch(
 ) -> None:
     """A round color sample; the selected one has an accent ring."""
     cx, cy, r = rect.x + rect.w // 2, rect.y + rect.h // 2, rect.w // 2
-    draw_disk(frame, cx, cy, r + 1, (200, 200, 200))
+    draw_disk(frame, cx, cy, r + 1, (170, 140, 110))
     draw_disk(frame, cx, cy, r - 1, color)
     if selected:
         draw_ring(

@@ -30,10 +30,10 @@ class ViewerConfig:
     )
     max_zoom: float = 8.0  # relative to the fitted view
     background: Color = (
-        20,
-        20,
-        20,
-    )  # BGR, shown around the image and when nothing is loaded
+        250,
+        244,
+        238,
+    )  # BGR, light: shown around the image and when nothing is loaded
     method: str = "bilinear"  # "nearest" | "bilinear"
 
     def __post_init__(self) -> None:
@@ -182,7 +182,7 @@ class ImageViewer:
                 "No image loaded",
                 (bw // 2, bh // 2),
                 1.2,
-                (200, 200, 200),
+                (135, 110, 95),
                 2,
                 "center",
             )
