@@ -22,11 +22,19 @@ hand_tracker:
   pointer_landmark: 8     # 8 = index fingertip (MediaPipe numbering)
 
 input:
-  backend: keyboard       # keyboard (dev) | remote (final)
+  backend: auto           # auto = keyboard in dev mode, remote in demo mode | keyboard | remote
   left_click_key: n       # dev keys; replace with the real remote codes (docs/remote_keycodes.md)
   right_click_key: p
+  remote_left_click_key: page_down    # demo mode: "Next" button of the presentation remote
+  remote_right_click_key: page_up     # demo mode: "Previous" button (see docs/remote_keycodes.md)
+
 
 render:
   window_name: Smart Whiteboard
   fullscreen: false
   monitor_index: 0        # projector monitor in demo mode
+
+
+calibration:                          # written by: python demo/calibrate_projector.py
+  board_file: data/calibration/board.json            # camera -> board (used by the pointer)
+  projector_file: data/calibration/projector.json    # pre-warp of the interface; null = no pre-warp
