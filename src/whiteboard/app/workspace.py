@@ -29,8 +29,8 @@ from whiteboard.content import (
     LessonRenderer,
     LessonStyle,
     ViewerConfig,
-    choose_folder_dialog,
-    import_folder,
+    choose_import_dialog,
+    import_any,
     load_lesson,
     resize,
     scan_lessons,
@@ -53,6 +53,9 @@ ZOOM_STEPS = {"slow": 1.25, "normal": 1.5, "fast": 2.0}  # action setting:zoom:<
 # The lesson page is drawn at the size of the board, then cropped to the window area. These two
 # values keep the page text clear of the title bar and the toolbar of the Lesson window (see ui).
 LESSON_STYLE = LessonStyle(show_chrome=False, footer_h=100, body_top=150)
+# Image pages (imported PDFs, folders of images) are drawn at the size of the content area, with no
+# margins, so nothing is cropped.
+IMAGE_PAGE_STYLE = LessonStyle(show_chrome=False, footer_h=0, body_top=0)
 _EMPTY_LESSON_PAGE = LessonPage("No lesson", "text", "Add a lesson in assets/lessons.")
 
 
@@ -66,10 +69,11 @@ class Workspace:
         assets_dir: Path = ASSETS_DIR,
         lesson_dirs: list[Path] | None = None,
         import_dir: Path = USER_LESSONS_DIR,
-        chooser: Callable[[], Path | None] = choose_folder_dialog,
+        chooser: Callable[[], Path | None] = choose_import_dialog,
     ) -> None:
         self.board = board
         self.ui = ui
+        self.assets_dir = assets_dir
         self.import_dir = import_dir
         self.chooser = (
             chooser  # the system folder picker (replaced by a fake one in tests)
@@ -95,6 +99,7 @@ class Workspace:
         self.lesson_renderer = LessonRenderer(
             board, assets_dir=assets_dir, style=LESSON_STYLE
         )
+        self._image_page_renderer: LessonRenderer | None = None  # built when an image page is shown
         self._page_viewer: ImageViewer | None = None
         self._page_key: int | None = None  # index of the page the viewer shows
         self.refresh_library()
@@ -143,14 +148,14 @@ class Workspace:
         self.ui.set_window_title(self.lesson.title, screen="lesson")
 
     def import_lesson(self) -> None:
-        """Ask for a folder of images, copy it into the lessons folder, show it in the library."""
-        folder = self.chooser()
-        if folder is None:
+        """Ask for a PDF or a folder of images, add it to the lessons folder, show it in the library."""
+        source = self.chooser()
+        if source is None:
             return
         try:
-            info = import_folder(folder, self.import_dir)
-        except (ValueError, OSError) as error:
-            log.warning("cannot import %s: %s", folder, error)
+            info = import_any(source, self.import_dir)
+        except (ValueError, OSError, RuntimeError) as error:  # RuntimeError: PyMuPDF missing
+            log.warning("cannot import %s: %s", source, error)
             return
         self.refresh_library()
         index = next(
@@ -237,15 +242,30 @@ class Workspace:
             return None
         if self._page_viewer is None or self._page_key != self.lesson.index:
             area = self.ui.content_area
-            page = self.lesson_renderer.render(self.lesson)[
-                area.y : area.y + area.h, area.x : area.x + area.w
-            ]
+            if self.lesson.current.kind == "image":
+                page = self._image_renderer(area.w, area.h).render(self.lesson)
+            else:
+                page = self.lesson_renderer.render(self.lesson)[
+                    area.y : area.y + area.h, area.x : area.x + area.w
+                ]
             self._page_viewer = ImageViewer(
                 BoardSpec(area.w, area.h), ViewerConfig(zoom_step=self.zoom_step)
             )
             self._page_viewer.set_image(page.copy())
             self._page_key = self.lesson.index
         return self._page_viewer
+
+
+    def _image_renderer(self, width: int, height: int) -> LessonRenderer:
+        """Renderer for image pages, at the size of the content area (rebuilt if that size changes)."""
+        renderer = self._image_page_renderer
+        if renderer is None or (renderer.board.width, renderer.board.height) != (width, height):
+            renderer = LessonRenderer(
+                BoardSpec(width, height), assets_dir=self.assets_dir, style=IMAGE_PAGE_STYLE
+            )
+            self._image_page_renderer = renderer
+        return renderer
+
 
     def _zoom_viewer(self) -> ImageViewer | None:
         return (

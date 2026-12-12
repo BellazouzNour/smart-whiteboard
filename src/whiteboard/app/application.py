@@ -17,7 +17,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from whiteboard.common.types import ClickEvent, PointerSample
-from whiteboard.content import USER_LESSONS_DIR, choose_folder_dialog
+from whiteboard.content import USER_LESSONS_DIR, choose_import_dialog
 from whiteboard.input import (
     ClickGenerator,
     InputSource,
@@ -139,7 +139,7 @@ class Application:
         assets_dir: Path = ASSETS_DIR,
         lesson_dirs: list[Path] | None = None,
         import_dir: Path = USER_LESSONS_DIR,
-        chooser: Callable[[], Path | None] = choose_folder_dialog,
+        chooser: Callable[[], Path | None] = choose_import_dialog,
     ) -> None:
         self.config = config
         self.renderer = Renderer(config.board, config.render)
