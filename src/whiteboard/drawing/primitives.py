@@ -45,12 +45,15 @@ def draw_line(image: Image, p0: tuple[float, float], p1: tuple[float, float],
     ys = np.rint(np.linspace(y0, y1, steps)).astype(int)
 
     # Thickness: stamp the line shifted by every offset of a small disk (radius = thickness // 2).
-    # The loop runs over the disk offsets (few), not over the line pixels (many).
+    # All offsets are applied at once with NumPy broadcasting (a Python loop over them is very slow
+    # for thick pens); they are processed in blocks to limit the memory used.
     radius = max(int(thickness) // 2, 0)
-    for oy in range(-radius, radius + 1):
-        for ox in range(-radius, radius + 1):
-            if ox * ox + oy * oy > radius * radius:
-                continue
-            px, py = xs + ox, ys + oy
-            valid = (px >= 0) & (px < width) & (py >= 0) & (py < height)
-            image[py[valid], px[valid]] = color
+    oy, ox = np.mgrid[-radius:radius + 1, -radius:radius + 1]
+    keep = ox * ox + oy * oy <= radius * radius
+    ox, oy = ox[keep], oy[keep]
+    block = max(1, 200_000 // ox.size)                   # line pixels handled per block
+    for start in range(0, steps, block):
+        px = (xs[start:start + block, None] + ox).ravel()
+        py = (ys[start:start + block, None] + oy).ravel()
+        valid = (px >= 0) & (px < width) & (py >= 0) & (py < height)
+        image[py[valid], px[valid]] = color

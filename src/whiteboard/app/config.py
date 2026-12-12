@@ -15,12 +15,24 @@ import yaml
 from whiteboard.common.types import BoardSpec
 from whiteboard.input import KeyBindings
 from whiteboard.mapping import FilterConfig
-from whiteboard.rendering import RenderConfig
 
 # src/whiteboard/app/config.py -> parents[3] is the repository root.
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MODES = ("dev", "demo")
 INPUT_BACKENDS = ("auto", "keyboard", "remote")
+
+
+@dataclass(frozen=True)
+class RenderConfig:
+    """Section ``render`` of the YAML. The interface uses ``monitor_index`` (projector screen)."""
+
+    window_name: str = "Smart Whiteboard"
+    fullscreen: bool = False
+    monitor_index: int = 0
+    pointer_radius: int = 10
+    pointer_color: tuple[int, int, int] = (40, 40, 220)  # BGR
+    background: tuple[int, int, int] = (250, 248, 245)
+    show_debug: bool = False
 
 
 @dataclass(frozen=True)

@@ -1,22 +1,15 @@
-"""app subsystem: configuration, main loop, dev and demo modes (see docs/subsystems/10_app.md)."""
+"""app subsystem: configuration, hardware sources and start-up (see docs/subsystems/10_app.md)."""
 
-from .application import Application, build_sources, main
 from .camera_pointer import CameraPointerSource
-from .config import AppConfig, CalibrationFiles, load_config
-from .pointer import DemoSetupError, MousePointerSource, PointerSource, Sources
-from .workspace import Workspace
+from .config import AppConfig, CalibrationFiles, RenderConfig, load_config
+from .pointer import DemoSetupError, PointerSource
 
 __all__ = [
     "AppConfig",
-    "Application",
     "CalibrationFiles",
     "CameraPointerSource",
     "DemoSetupError",
-    "MousePointerSource",
     "PointerSource",
-    "Sources",
-    "Workspace",
-    "build_sources",
+    "RenderConfig",
     "load_config",
-    "main",
 ]
