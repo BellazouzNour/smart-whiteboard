@@ -1,6 +1,10 @@
 from __future__ import annotations
+
 from .common import *
 from .drawing import AnnotView
+from .primitives import shrink
+from .sources import ImageFileSource, list_images
+
 
 # ============================================================================= 3. small widgets
 def mk(text: str = "", icon: str | None = None, role: str = "action", checkable: bool = False, tip: str = "") -> QPushButton:
@@ -110,6 +114,7 @@ class ToolPanel(QScrollArea):
     def __init__(self, view: AnnotView, tools: list[tuple[str, str, str]], default_tool: str) -> None:
         super().__init__()
         self.view = view
+        self._picker: QFrame | None = None  # list of images to insert
         self.setWidgetResizable(True)
         self.setFixedWidth(252)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -132,6 +137,9 @@ class ToolPanel(QScrollArea):
                 b.setChecked(True)
         lay.addLayout(grid)
         self._set_tool(default_tool)
+        self.image_btn = mk("Insert image", "image")
+        self.image_btn.clicked.connect(self._insert_image)
+        lay.addWidget(self.image_btn)
 
         lay.addSpacing(6)
         lay.addWidget(label("Colours", "section"))
@@ -173,6 +181,49 @@ class ToolPanel(QScrollArea):
         lay.addLayout(row)
         lay.addStretch(1)
         self.setWidget(box)
+
+    def _insert_image(self) -> None:
+        """Choose an imported image, in a panel inside the window so the pointer stays visible."""
+        if self._picker is not None:
+            self._close_picker()
+            return
+        paths = list_images(IMAGES_DIR) if IMAGES_DIR.exists() else []
+        if not paths:
+            self.view.toast("Import images first in the Images page")
+            return
+        win = self.window()
+        box = self._picker = QFrame(win)
+        box.setObjectName("sheet")
+        grid = QGridLayout(box)
+        for i, path in enumerate(paths[-20:]):
+            thumb = shrink(ImageFileSource([path], "").surface(0).base, 120, 80)
+            b = mk()
+            b.setIcon(QIcon(QPixmap.fromImage(thumb)))
+            b.setIconSize(QSize(120, 80))
+            b.setFixedSize(140, 96)
+            b.clicked.connect(partial(self._pick_image, path))
+            grid.addWidget(b, i // 4, i % 4)
+        close = mk("Close", "close")
+        close.clicked.connect(self._close_picker)
+        grid.addWidget(close, 5, 0, 1, 4)
+        box.adjustSize()
+        box.move((win.width() - box.width()) // 2, (win.height() - box.height()) // 2)
+        box.show()
+        box.raise_()
+
+    def _pick_image(self, path: Path, _checked: bool = False) -> None:
+        self._close_picker()
+        self.view.insert_picture(ImageFileSource([path], "").surface(0).base)
+
+    def _close_picker(self, _checked: bool = False) -> None:
+        if self._picker is not None:
+            self._picker.hide()
+            self._picker.deleteLater()
+            self._picker = None
+
+    def hideEvent(self, e) -> None:  # page change
+        self._close_picker()
+        super().hideEvent(e)
 
     def _set_tool(self, tool: str) -> None:
         self.view.tool = tool
@@ -339,6 +390,7 @@ class PointerOverlay(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.radius = 16
+        self.shape = "arrow"
         self.flash_kind = ""
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -347,10 +399,15 @@ class PointerOverlay(QWidget):
 
     def set_radius(self, r: int) -> None:
         self.radius = r
-        side = 2 * r + 16
+        side = 5 * r + 16
         self.setFixedSize(side, side)
         self.setVisible(r > 0)
         self.update()
+
+    def set_shape(self, shape: str) -> None:
+        if shape != self.shape:
+            self.shape = shape
+            self.update()
 
     def flash(self, kind: str) -> None:
         self.flash_kind = kind
@@ -372,6 +429,23 @@ class PointerOverlay(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(fill)
             p.drawEllipse(c, self.radius, self.radius)
+        if self.shape == "arrow":
+            k = self.radius / 16
+            tip = ((0, 0), (0, 34), (8, 27), (14, 39), (20, 36), (14, 25), (25, 24))
+            p.setPen(QPen(QColor("white"), 2))
+            p.setBrush(QColor("black"))
+            p.drawPolygon(QPolygonF([c + QPointF(x * k, y * k) for x, y in tip]))
+            return
+        if self.shape == "zoom":
+            r = self.radius * 0.8
+            for colour, width in (("white", 7), ("black", 3)):
+                p.setPen(QPen(QColor(colour), width))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawEllipse(c, r, r)
+                p.drawLine(c + QPointF(r * 0.72, r * 0.72), c + QPointF(r * 1.7, r * 1.7))
+                p.drawLine(c - QPointF(r * 0.55, 0), c + QPointF(r * 0.55, 0))
+                p.drawLine(c - QPointF(0, r * 0.55), c + QPointF(0, r * 0.55))
+            return
         p.setPen(QPen(QColor("white"), 6))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawEllipse(c, self.radius * 0.85, self.radius * 0.85)

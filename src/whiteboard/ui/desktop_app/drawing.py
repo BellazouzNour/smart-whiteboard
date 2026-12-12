@@ -1,9 +1,30 @@
 from __future__ import annotations
+
+from PyQt6.QtGui import QFontMetrics
+
 from whiteboard.drawing import Pen
 from whiteboard.drawing.primitives import ellipse_points, smooth_polyline
+
 from .common import *
-from .sources import Surface, Source, PaperSource, ImageFileSource, PdfSource
-from .primitives import Affine, view_page
+from .primitives import Affine, shrink, view_bgra, view_page
+from .sources import Surface
+
+
+def text_pixels(text: str, px: int, color: QColor) -> np.ndarray:
+    """A text box as premultiplied BGRA pixels (the letters are rendered by Qt)."""
+    f = QFont()
+    f.setPixelSize(px)
+    metrics = QFontMetrics(f)
+    w, h = metrics.horizontalAdvance(text) + 8, metrics.height() + 4
+    img = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(Qt.GlobalColor.transparent)
+    p = QPainter(img)
+    p.setFont(f)
+    p.setPen(color)
+    p.drawText(QRectF(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, text)
+    p.end()
+    return view_bgra(img).copy()
+
 
 # ============================================================================= 2. the page view
 class AnnotView(QWidget):
@@ -55,10 +76,12 @@ class AnnotView(QWidget):
         self._pan_start = QPointF()
         self._moved = False
         self._cache: dict = {}  # resampled layers
+        self._editor: KbEdit | None = None  # text box being typed
         self._reset_stroke()
 
     # ------------------------------------------------------------------ public actions
     def set_surface(self, surface: Surface | None, rotation: int | None = None) -> None:
+        self._drop_editor()
         self._reset_stroke()
         self.surface = surface
         self.zoom = 1.0
@@ -134,6 +157,57 @@ class AnnotView(QWidget):
     def _end_toast(self) -> None:
         self._toast = ""
         self.update()
+
+    # ------------------------------------------------------------------ text boxes and pictures
+    @property
+    def cursor_shape(self) -> str:
+        """Which pointer to show over this page: arrow, ring (drawing) or zoom."""
+        if self.surface is None or self.presenting or self.tool in ("select", "text"):
+            return "arrow"
+        if self.tool == "view":
+            return "zoom" if self.allow_zoom else "arrow"
+        return "ring"
+
+    def insert_picture(self, img: QImage) -> None:
+        """Put an image in the middle of the page, at most half of its size."""
+        if self.surface is None:
+            return
+        self._reset_stroke()
+        base = self.surface.base
+        img = shrink(img, base.width() // 2, base.height() // 2)
+        self.surface.ensure_canvas().add_picture(
+            view_bgra(img).copy(), (base.width() - img.width()) / 2, (base.height() - img.height()) / 2)
+        self.update()
+
+    def _ask_text(self, pos: QPointF, page_pt: QPointF) -> None:
+        self._drop_editor()
+        edit = self._editor = KbEdit("abc")
+        edit.setParent(self)
+        edit.setPlaceholderText("Type, then OK")
+        edit.setGeometry(int(max(0, min(pos.x(), self.width() - 320))), int(min(pos.y(), self.height() * 0.3)), 320, 44)
+        edit.returnPressed.connect(lambda: self._add_text(page_pt))
+        edit.show()
+        self.window().keyboard.open(edit, "abc")
+
+    def _add_text(self, page_pt: QPointF) -> None:
+        text = self._editor.text().strip()
+        self._drop_editor()
+        if text and self.surface is not None:
+            px = max(8, round((18 + self.size * 3) / self._scale()))
+            pixels = text_pixels(text, px, self.color)
+            self.surface.ensure_canvas().add_picture(pixels, page_pt.x(), page_pt.y() - pixels.shape[0] / 2)
+            self.update()
+
+    def _drop_editor(self) -> None:
+        if self._editor is not None:
+            self.window().keyboard.hide()
+            self._editor.hide()
+            self._editor.deleteLater()
+            self._editor = None
+
+    def hideEvent(self, e) -> None:
+        self._drop_editor()
+        super().hideEvent(e)
 
     # ------------------------------------------------------------------ geometry
     def _rotated_size(self) -> tuple[int, int]:
@@ -294,6 +368,16 @@ class AnnotView(QWidget):
     def _begin(self, pos: QPointF) -> None:
         pt = self._to_page(pos)
         self._reset_stroke()
+        if self.tool == "text":
+            self._ask_text(pos, pt)
+            return
+        if self.tool == "select":
+            canvas = self.surface.canvas
+            if canvas is None or not canvas.begin_move(pt.x(), pt.y()):
+                return
+            self._active, self._press, self._start = True, QPointF(pos), pt
+            self.update()
+            return
         if self.tool == "eraser" and self.surface.canvas is None:
             return  # nothing to erase
         self._active = True
@@ -306,7 +390,9 @@ class AnnotView(QWidget):
     def _move(self, pos: QPointF) -> None:
         pt = self._to_page(pos)
         self._far = max(self._far, (pos - self._press).manhattanLength())
-        if self.tool in self.SHAPES:
+        if self.tool == "select":
+            self.surface.canvas.move_by(pt.x() - self._start.x(), pt.y() - self._start.y())
+        elif self.tool in self.SHAPES:
             self._end = pt
             self.surface.canvas.set_points(self._shape_points())
         elif (pt - self._pts[-1]).manhattanLength() * self._scale() >= 1.5:
@@ -318,7 +404,9 @@ class AnnotView(QWidget):
         if pos is not None:
             self._move(pos)
         canvas = self.surface.canvas
-        if self.tool in self.SHAPES and (self._end - self._start).manhattanLength() * self._scale() < 4:
+        if self.tool == "select":
+            canvas.end_move()
+        elif self.tool in self.SHAPES and (self._end - self._start).manhattanLength() * self._scale() < 4:
             canvas.cancel()  # too small to be a shape
         else:
             if self.tool in ("pen", "marker"):  # final stroke: smoothed with Bezier curves
@@ -353,7 +441,10 @@ class AnnotView(QWidget):
                 self.zoom_out(pos)
             return
         if btn == Qt.MouseButton.RightButton:
-            self._cancel() if self._active else self.undo()
+            if self._editor is not None:
+                self._drop_editor()
+            else:
+                self._cancel() if self._active else self.undo()
         elif btn == Qt.MouseButton.LeftButton:
             if self._active and self._sticky:
                 self._commit(pos)  # second click: finish

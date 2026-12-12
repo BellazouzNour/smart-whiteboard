@@ -1,13 +1,15 @@
 from __future__ import annotations
-from .common import *
+
 from PyQt6.QtGui import QKeySequence, QShortcut
+
+from .common import *
 from .drawing import AnnotView
-from .sources import PaperSource, Surface
-from .widgets import *
-from .pages.home_draw import HomePage, DrawPage
 from .pages.courses import CoursesPage
+from .pages.home_draw import DrawPage, HomePage
 from .pages.images import ImagesPage
-from .pages.settings import SettingsPage, SETTING_CHOICES
+from .pages.settings import SETTING_CHOICES, SettingsPage
+from .sources import Surface
+from .widgets import *
 
 # ============================================================================= 5. main window
 DEFAULTS = {"pointer": "Medium", "theme": "White", "zoom": "Normal"}
@@ -127,6 +129,7 @@ class MainWindow(QMainWindow):
             view.surround = QColor(t.surround)
             view.zoom_step = ZOOM_STEP[self.values["zoom"]]
         self.pointer.set_radius(POINTER_RADIUS[self.values["pointer"]])
+        self.setCursor(Qt.CursorShape.BlankCursor if self.pointer.radius else Qt.CursorShape.ArrowCursor)
         self.pages["settings"].refresh_values()
         self.update()
 

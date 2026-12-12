@@ -1,6 +1,7 @@
 from __future__ import annotations
+
 from ..common import *
-from ..widgets import mk, label, font, RowButton
+from ..widgets import RowButton, label, mk
 
 # ----------------------------------------------------------------------------- settings
 SETTING_CHOICES = {

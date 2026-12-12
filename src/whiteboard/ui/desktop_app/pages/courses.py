@@ -1,9 +1,17 @@
 from __future__ import annotations
+
 from ..common import *
-from ..sources import natural_key, list_images, unique_path
 from ..drawing import AnnotView
-from ..sources import Source, PdfSource, ImageFileSource
-from ..widgets import mk, label, font, shadow, RowButton, zoom_buttons, InkBar
+from ..sources import (
+    ImageFileSource,
+    PdfSource,
+    Source,
+    list_images,
+    natural_key,
+    unique_path,
+)
+from ..widgets import InkBar, font, label, mk, shadow, zoom_buttons
+
 
 # ----------------------------------------------------------------------------- courses
 def course_icon(is_dir: bool) -> QIcon:

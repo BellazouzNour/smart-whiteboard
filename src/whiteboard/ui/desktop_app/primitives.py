@@ -24,23 +24,23 @@ class Affine:
         self.m = np.eye(3) if m is None else np.asarray(m, dtype=float)
 
     @staticmethod
-    def translation(dx: float, dy: float) -> "Affine":
+    def translation(dx: float, dy: float) -> Affine:
         return Affine(np.array([[1, 0, dx], [0, 1, dy], [0, 0, 1]], dtype=float))
 
     @staticmethod
-    def scaling(sx: float, sy: float) -> "Affine":
+    def scaling(sx: float, sy: float) -> Affine:
         return Affine(np.array([[sx, 0, 0], [0, sy, 0], [0, 0, 1]], dtype=float))
 
     @staticmethod
-    def rotation(degrees: float) -> "Affine":
+    def rotation(degrees: float) -> Affine:
         a = np.radians(degrees)
         c, s = round(float(np.cos(a)), 12) + 0.0, round(float(np.sin(a)), 12) + 0.0  # exact for 90, 180...
         return Affine(np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]], dtype=float))
 
-    def __matmul__(self, other: "Affine") -> "Affine":
+    def __matmul__(self, other: Affine) -> Affine:
         return Affine(self.m @ other.m)
 
-    def inverse(self) -> "Affine":
+    def inverse(self) -> Affine:
         return Affine(np.linalg.inv(self.m))
 
     def map(self, x: float, y: float) -> tuple[float, float]:

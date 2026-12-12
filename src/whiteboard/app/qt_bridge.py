@@ -13,7 +13,14 @@ from functools import partial
 
 import numpy as np
 from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, QTimer
-from PyQt6.QtGui import QContextMenuEvent, QCursor, QImage, QMouseEvent, QPainter, QPixmap
+from PyQt6.QtGui import (
+    QContextMenuEvent,
+    QCursor,
+    QImage,
+    QMouseEvent,
+    QPainter,
+    QPixmap,
+)
 from PyQt6.QtWidgets import QApplication, QLabel
 
 from whiteboard.common.types import ClickEvent, ClickKind, PointerSample
@@ -126,6 +133,8 @@ class QtBridge(QObject):
         if pointer.visible and pointer.board_xy is not None:
             local = self._board_to_local(pointer.board_xy)
             if overlay.radius:
+                under = self.window.childAt(local)
+                overlay.set_shape(getattr(under, "cursor_shape", "arrow"))
                 overlay.show()
                 overlay.move(local.x() - overlay.width() // 2, local.y() - overlay.height() // 2)
                 overlay.raise_()

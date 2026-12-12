@@ -69,10 +69,14 @@ def main(argv=None) -> int:
 
     display, proj_calib = None, None
     if args.project:
-        from whiteboard.projector_calibration import (DEFAULT_CALIBRATION_PATH, CalibrationError,
-                                                      ProjectorWindow, check_projection_quality,
-                                                      check_validation_metrics,
-                                                      load_projector_calibration)
+        from whiteboard.projector_calibration import (
+            DEFAULT_CALIBRATION_PATH,
+            CalibrationError,
+            ProjectorWindow,
+            check_projection_quality,
+            check_validation_metrics,
+            load_projector_calibration,
+        )
         try:
             proj_calib = load_projector_calibration(args.projector_calibration or DEFAULT_CALIBRATION_PATH)
         except (FileNotFoundError, CalibrationError) as exc:

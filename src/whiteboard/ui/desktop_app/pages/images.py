@@ -1,10 +1,11 @@
 from __future__ import annotations
+
 from ..common import *
-from ..sources import natural_key, list_images, unique_path
 from ..drawing import AnnotView
-from ..sources import ImageFileSource
-from ..widgets import mk, label, font, RowButton, zoom_buttons, InkBar
 from ..primitives import shrink
+from ..sources import ImageFileSource, list_images, unique_path
+from ..widgets import InkBar, label, mk, zoom_buttons
+
 
 # ----------------------------------------------------------------------------- images
 class ImagesPage(QWidget):

@@ -29,9 +29,14 @@ sys.path.insert(0, "src")
 from whiteboard.calibration import build_calibration, save_calibration
 from whiteboard.camera import CameraConfig, OpenCVCamera
 from whiteboard.common.types import BoardSpec
-from whiteboard.projector_calibration import (DEFAULT_CALIBRATION_PATH, AutoCalibrationConfig,
-                                              AutoCalibrator, ProjectorWindow,
-                                              save_projector_calibration, warp_for_projector)
+from whiteboard.projector_calibration import (
+    DEFAULT_CALIBRATION_PATH,
+    AutoCalibrationConfig,
+    AutoCalibrator,
+    ProjectorWindow,
+    save_projector_calibration,
+    warp_for_projector,
+)
 
 
 def parse_size(text: str) -> tuple[int, int]:

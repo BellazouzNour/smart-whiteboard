@@ -18,30 +18,7 @@ File map (read top to bottom):
 """
 from __future__ import annotations
 
-import re
-import shutil
-import sys
-from functools import partial
 from pathlib import Path
-
-import numpy as np
-
-from PyQt6.QtCore import QPointF, QRect, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import (
-    QColor, QCursor, QFont, QGuiApplication, QIcon, QImage, QImageReader, QPainter,
-    QPainterPath, QPen, QPixmap, QPolygonF, QTransform,
-)
-from PyQt6.QtWidgets import (
-    QApplication, QButtonGroup, QFileDialog, QFrame, QGraphicsDropShadowEffect, QGridLayout,
-    QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
-    QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
-)
-
-from whiteboard.drawing.pen import PALETTE, SIZES
-from . import theme
-from .theme import THEMES, make_icon
-from .graphs import GraphsPage
-from .keyboard import KbEdit, Keyboard
 
 try:  # PyMuPDF: renders the pages of a PDF and finds words in them
     import pymupdf as fitz
@@ -66,7 +43,7 @@ ZOOM_STEP = {"Slow": 1.25, "Normal": 1.5, "Fast": 2.0}
 
 DRAW_TOOLS = [("pen", "Pen", "pen"), ("marker", "Marker", "marker"), ("eraser", "Eraser", "eraser"),
               ("line", "Line", "line"), ("rect", "Rectangle", "rect"), ("triangle", "Triangle", "triangle"),
-              ("ellipse", "Ellipse", "ellipse")]
+              ("ellipse", "Ellipse", "ellipse"), ("text", "Text", "text"), ("select", "Move", "hand")]
 
 
 

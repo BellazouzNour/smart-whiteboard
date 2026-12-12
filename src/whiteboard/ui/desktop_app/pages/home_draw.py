@@ -1,8 +1,9 @@
 from __future__ import annotations
+
 from ..common import *
 from ..drawing import AnnotView
 from ..sources import PaperSource
-from ..widgets import label, HomeCard, ToolPanel, mk, zoom_buttons
+from ..widgets import HomeCard, ToolPanel, label
 
 # ============================================================================= 4. pages
 

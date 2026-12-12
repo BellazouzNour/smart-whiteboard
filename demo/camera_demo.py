@@ -1,8 +1,9 @@
-from whiteboard.camera import CameraConfig, OpenCVCamera
 import sys
 import time
 
 import cv2
+
+from whiteboard.camera import CameraConfig, OpenCVCamera
 
 sys.path.insert(0, "src")     # lets Python find the whiteboard package
 

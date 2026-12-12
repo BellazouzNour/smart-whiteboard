@@ -1,7 +1,6 @@
 """Tests for the demo-mode pointer source, with a fake camera and a fake hand detector (no hardware)."""
 
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -9,7 +8,6 @@ import pytest
 from whiteboard.app import CameraPointerSource, DemoSetupError
 from whiteboard.calibration import build_calibration
 from whiteboard.common.types import BoardSpec
-from whiteboard.input import RawKeyEvent
 from whiteboard.mapping import BoardMapper, PointerTracker
 
 BOARD = BoardSpec(1280, 720)

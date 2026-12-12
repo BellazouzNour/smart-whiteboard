@@ -2,7 +2,14 @@
 from functools import partial
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLineEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 LAYOUTS = {
     "abc": ["1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn'-.", "éèêàâçùîô"],

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
@@ -218,6 +218,9 @@ def _draw(name: str, p: QPainter, color: QColor) -> None:
     elif name == "grid":
         for x, y in ((4, 4), (13, 4), (4, 13), (13, 13)):
             p.drawRoundedRect(QRectF(x, y, 7, 7), 1.5, 1.5)
+    elif name == "text":
+        line(5, 5, 19, 5)
+        line(12, 5, 12, 20)
     elif name == "close":
         line(6, 6, 18, 18)
         line(18, 6, 6, 18)
@@ -225,7 +228,7 @@ def _draw(name: str, p: QPainter, color: QColor) -> None:
         p.drawRect(QRectF(5, 5, 14, 14))
 
 
-@lru_cache(maxsize=None)
+@cache
 def pixmap(name: str, color: str, size: int) -> QPixmap:
     """The icon as a sharp (2x) pixmap of ``size`` logical pixels."""
     dpr = 2.0

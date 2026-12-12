@@ -1,7 +1,10 @@
 from __future__ import annotations
+
 from whiteboard.drawing import Canvas
+
 from .common import *
 from .primitives import shrink, view_bgra
+
 
 # ============================================================================= 1. surfaces
 def natural_key(p: Path) -> list:

@@ -6,14 +6,14 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PyQt6")
 
-from PyQt6.QtCore import QEvent, Qt  # noqa: E402
-from PyQt6.QtGui import QKeyEvent  # noqa: E402
-from PyQt6.QtTest import QTest  # noqa: E402
-from PyQt6.QtWidgets import QApplication  # noqa: E402
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtGui import QKeyEvent
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication
 
-from whiteboard.app.config import AppConfig  # noqa: E402
-from whiteboard.app.qt_app import SmartBoardWindow  # noqa: E402
-from whiteboard.common.types import ClickEvent, ClickKind  # noqa: E402
+from whiteboard.app.config import AppConfig
+from whiteboard.app.qt_app import SmartBoardWindow
+from whiteboard.common.types import ClickEvent, ClickKind
 
 
 @pytest.fixture
