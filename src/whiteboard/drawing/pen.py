@@ -20,3 +20,8 @@ PEN_PRESETS: dict[str, Pen] = {
 
 # Thicknesses the menu can select by name (action "thickness:<name>").
 THICKNESS_PRESETS: dict[str, int] = {"thin": 2, "medium": 4, "thick": 10}
+
+
+# Colours (hex, for the interface) and thicknesses the user can pick.
+PALETTE = ["#1B2B44", "#E53935", "#2F6BED", "#2E9E5B", "#F59E0B", "#8B5CF6", "#FACC15", "#EC4899"]
+SIZES = [3, 6, 12, 22]

@@ -4,6 +4,7 @@ from ..sources import natural_key, list_images, unique_path
 from ..drawing import AnnotView
 from ..sources import ImageFileSource
 from ..widgets import mk, label, font, RowButton, zoom_buttons, InkBar
+from ..primitives import shrink
 
 # ----------------------------------------------------------------------------- images
 class ImagesPage(QWidget):
@@ -58,8 +59,8 @@ class ImagesPage(QWidget):
         for path in paths:
             reader = QImageReader(str(path))
             reader.setAutoTransform(True)
-            reader.setScaledSize(reader.size().scaled(150, 96, Qt.AspectRatioMode.KeepAspectRatio))
-            item = QListWidgetItem(QIcon(QPixmap.fromImage(reader.read())), "")
+            thumb = shrink(reader.read().convertToFormat(QImage.Format.Format_ARGB32), 150, 96)
+            item = QListWidgetItem(QIcon(QPixmap.fromImage(thumb)), "")
             item.setData(Qt.ItemDataRole.UserRole, str(path))
             self.strip.addItem(item)
         self.strip.setVisible(bool(paths))

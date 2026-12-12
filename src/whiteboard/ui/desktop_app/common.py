@@ -37,6 +37,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from whiteboard.drawing.pen import PALETTE, SIZES
 from . import theme
 from .theme import THEMES, make_icon
 from .graphs import GraphsPage
@@ -61,8 +62,6 @@ MAX_SIDE = 2400  # bigger images are reduced to this (keeps the annotation layer
 PDF_SCALE = 2.0  # PDF pages are rendered at 2x (144 dpi)
 MAX_UNDO = 30
 DRAG_PX = 8  # a press that moves further than this is a drag, otherwise it is a click
-PALETTE = ["#1B2B44", "#E53935", "#2F6BED", "#2E9E5B", "#F59E0B", "#8B5CF6", "#FACC15", "#EC4899"]
-SIZES = [3, 6, 12, 22]
 POINTER_RADIUS = {"Off": 0, "Small": 10, "Medium": 16, "Large": 26}
 ZOOM_STEP = {"Slow": 1.25, "Normal": 1.5, "Fast": 2.0}
 

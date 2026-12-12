@@ -9,8 +9,8 @@ from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter
 from PyQt6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from whiteboard.common.drawing import draw_disk, fill_rect
-from whiteboard.drawing.primitives import draw_line
+from whiteboard.common.drawing import fill_rect
+from whiteboard.drawing.primitives import draw_disk, draw_line
 
 from .keyboard import KbEdit
 
@@ -118,7 +118,7 @@ def plot(kind: str, data: str, lo: str, hi: str, bins: str) -> QImage:
                     draw_line(img, (X(x[i]), Y(u)), (X(x[i + 1]), Y(v)), color, 5)
     elif kind == "Scatter":
         for px, py in pts:
-            draw_disk(img, round(X(px)), round(Y(py)), 9, COLORS[0])
+            draw_disk(img, (X(px), Y(py)), 9, COLORS[0])
     else:
         step = (b - a) / len(heights)
         gap = 2 if kind == "Histogram" else int((W - L - R) / len(heights) * 0.15)

@@ -2,7 +2,7 @@ from __future__ import annotations
 from .common import *
 from .sources import Surface, Source, PaperSource, ImageFileSource, PdfSource
 from .primitives import (Affine, StrokeRaster, composite, ellipse_points, erase_segment,
-                         smooth_polyline, view_bgra)
+                         smooth_polyline, view_bgra, view_page)
 
 # ============================================================================= 2. the page view
 class AnnotView(QWidget):
@@ -55,6 +55,7 @@ class AnnotView(QWidget):
         self._moved = False
         self._raster: StrokeRaster | None = None  # live preview layer (NumPy)
         self._raster_img: QImage | None = None  # Qt wrapper of its pixels, used only to display
+        self._cache: dict = {}  # resampled layers
         self._reset_stroke()
 
     # ------------------------------------------------------------------ public actions
@@ -220,6 +221,31 @@ class AnnotView(QWidget):
         for poly in self._shape_polylines(self.tool, self._start, self._end):
             self._raster.polyline(poly, self._radius())
 
+    def _draw_layer(self, p: QPainter, img: QImage, cache: bool, fast: bool) -> None:
+        """Show one page layer, resampled by our own code (zoom and rotation)."""
+        k = self._scale()
+        rw, rh = self._rotated_size()
+        x0 = self.width() / 2 + self.pan.x() - rw * k / 2
+        y0 = self.height() / 2 + self.pan.y() - rh * k / 2
+        method = "nearest" if fast else "bilinear"
+        key = (img.cacheKey(), self.rotation, k, x0, y0, self.width(), self.height(), method)
+        shown = self._cache.get(key) if cache else None
+        if shown is None:
+            ptr = img.constBits()
+            ptr.setsize(img.sizeInBytes())
+            page = np.frombuffer(ptr, np.uint8).reshape(img.height(), img.width(), 4)
+            part = view_page(page, self.rotation, k, x0, y0, self.width(), self.height(), method)
+            if part is None:
+                return
+            left, top, px = part
+            out = QImage(px.data, px.shape[1], px.shape[0], 4 * px.shape[1], img.format()).copy()
+            shown = (left, top, out)
+            if cache:
+                if len(self._cache) > 4:
+                    self._cache.clear()
+                self._cache[key] = shown
+        p.drawImage(shown[0], shown[1], shown[2])
+
     # ------------------------------------------------------------------ painting
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
@@ -234,23 +260,22 @@ class AnnotView(QWidget):
                 p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.placeholder)
             return
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         base = self.surface.base
         tf = self._tf()
-        p.setTransform(QTransform(*tf.as_tuple()))  # display only
-        p.drawImage(0, 0, base)
+        self._draw_layer(p, base, True, self._panning)
         if self.surface.ink is not None:
-            p.drawImage(0, 0, self.surface.ink)
+            self._draw_layer(p, self.surface.ink, True, self._panning or self._active and self.tool == "eraser")
+        if self._active and self.tool != "eraser" and self._raster is not None and self._raster.dirty:
+            self._draw_layer(p, self._raster_img, False, True)  # the stroke in progress
+        p.setTransform(QTransform(*tf.as_tuple()))  # search highlights only
         for rect, current in self.hits:  # search results
             p.fillRect(rect, QColor(255, 120, 0, 150) if current else QColor(255, 214, 0, 115))
-        if self._active and self.tool != "eraser" and self._raster is not None and self._raster.dirty:
-            p.drawImage(0, 0, self._raster_img)  # the stroke in progress (pixels computed by StrokeRaster)
         p.resetTransform()
         if not self.presenting:
             p.setPen(QPen(QColor(t.border), 1))
             p.setBrush(Qt.BrushStyle.NoBrush)
             corners = [QPointF(*tf.map(x, y)) for x, y in ((0, 0), (base.width(), 0), (base.width(), base.height()), (0, base.height()))]
-        p.drawPolygon(QPolygonF(corners))
+            p.drawPolygon(QPolygonF(corners))
         if self.tool == "eraser" and self._hover is not None and not self.presenting:
             p.setPen(QPen(QColor(t.accent), 2))
             r = self._style()[1] / 2

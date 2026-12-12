@@ -1,6 +1,6 @@
 from __future__ import annotations
 from .common import *
-from .primitives import view_bgra
+from .primitives import shrink, view_bgra
 
 # ============================================================================= 1. surfaces
 def natural_key(p: Path) -> list:
@@ -143,9 +143,6 @@ class ImageFileSource(Source):
     def _render(self, index: int) -> QImage:
         reader = QImageReader(str(self.paths[index]))
         reader.setAutoTransform(True)  # honours the camera orientation
-        size = reader.size()
-        if size.isValid() and max(size.width(), size.height()) > MAX_SIDE:
-            reader.setScaledSize(size.scaled(MAX_SIDE, MAX_SIDE, Qt.AspectRatioMode.KeepAspectRatio))
         img = reader.read()
         if img.isNull():  # unreadable file: show a grey sheet instead of crashing
             img = QImage(1200, 800, QImage.Format.Format_RGB32)
@@ -153,6 +150,7 @@ class ImageFileSource(Source):
             return img
         # transparent PNGs sit on white: out = colour.alpha + 255.(1 - alpha), computed per pixel
         img = img.convertToFormat(QImage.Format.Format_ARGB32)  # straight (non premultiplied) alpha
+        img = shrink(img, MAX_SIDE, MAX_SIDE)
         px = view_bgra(img).astype(np.float32)
         a = px[..., 3:4] / 255.0
         out_px = np.empty(px.shape, np.uint8)
@@ -178,7 +176,8 @@ class PdfSource(Source):
 
     def _render(self, index: int) -> QImage:
         pix = self.doc[index].get_pixmap(matrix=fitz.Matrix(PDF_SCALE, PDF_SCALE), alpha=False)
-        return QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format.Format_RGB888).copy()
+        img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format.Format_RGB888)
+        return img.convertToFormat(QImage.Format.Format_RGB32)  # 4 bytes per pixel, its own copy
 
     def search(self, term: str) -> list[tuple[int, QRectF]]:
         """Every place where ``term`` appears: (page index, rectangle in picture pixels)."""

@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from whiteboard.calibration.geometry import apply_homography
+from whiteboard.common.resize import sample
 from whiteboard.drawing.primitives import draw_line
 
 
@@ -159,3 +160,37 @@ def composite(ink: np.ndarray, mask: np.ndarray, box, bgr, alpha: float) -> None
 def erase_segment(ink: np.ndarray, a, b, r: float) -> None:
     """Eraser: draw a transparent line with the main project's draw_line."""
     draw_line(ink, a, b, (0, 0, 0, 0), _thickness(r))
+
+
+
+# ============================================================================= resampling (common.resize)
+def view_page(page: np.ndarray, rotation: int, k: float, x0: float, y0: float,
+              width: int, height: int, method: str = "bilinear"):
+    """Visible part of ``page`` rotated by ``rotation``, zoomed by ``k``, its corner at (x0, y0).
+
+    Returns (left, top, pixels) in view coordinates, or None if nothing is visible.
+    """
+    page = np.rot90(page, -(rotation // 90))  # clockwise quarter turns
+    rows, cols = page.shape[:2]
+    left, top = max(int(x0), 0), max(int(y0), 0)
+    right, bottom = min(int(round(x0 + cols * k)), width), min(int(round(y0 + rows * k)), height)
+    if left >= right or top >= bottom:
+        return None
+    xs = (np.arange(left, right) + 0.5 - x0) / k - 0.5  # view pixel -> page pixel
+    ys = (np.arange(top, bottom) + 0.5 - y0) / k - 0.5
+    return left, top, np.ascontiguousarray(sample(page, xs, ys, method))
+
+
+def shrink(img, max_w: int, max_h: int):
+    """A 32-bit QImage reduced to fit max_w x max_h with our resize code (never enlarged)."""
+    if img.isNull():
+        return img
+    k = min(max_w / img.width(), max_h / img.height())
+    if k >= 1:
+        return img
+    w, h = max(1, round(img.width() * k)), max(1, round(img.height() * k))
+    px = view_bgra(img)
+    xs = (np.arange(w) + 0.5) * (px.shape[1] / w) - 0.5
+    ys = (np.arange(h) + 0.5) * (px.shape[0] / h) - 0.5
+    out = np.ascontiguousarray(sample(px, xs, ys))
+    return type(img)(out.data, w, h, 4 * w, img.format()).copy()
