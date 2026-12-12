@@ -115,7 +115,9 @@ class Renderer:
     # ------------------------------------------------------------------ window
     def _ensure_window(self):
         if self._window is None:
-            from .qt_window import BoardWindow  # imported here: only a real display needs Qt widgets
+            from .qt_window import (
+                BoardWindow,  # imported here: only a real display needs Qt widgets
+            )
 
             self._window = BoardWindow(self.config.window_name, self.board)
             self._window.set_fullscreen(self.config.fullscreen, self.config.monitor_index)

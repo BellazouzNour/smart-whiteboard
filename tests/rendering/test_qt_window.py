@@ -10,12 +10,12 @@ if sys.platform != "win32":  # on Windows keep the native platform: it knows the
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PyQt6")
 
-from PyQt6.QtCore import QEvent, QPointF, Qt  # noqa: E402
-from PyQt6.QtGui import QMouseEvent  # noqa: E402
-from PyQt6.QtTest import QTest  # noqa: E402
+from PyQt6.QtCore import QEvent, QPointF, Qt
+from PyQt6.QtGui import QMouseEvent
+from PyQt6.QtTest import QTest
 
-from whiteboard.common.types import BoardSpec  # noqa: E402
-from whiteboard.rendering import RenderConfig, Renderer  # noqa: E402
+from whiteboard.common.types import BoardSpec
+from whiteboard.rendering import RenderConfig, Renderer
 
 BOARD = BoardSpec(640, 360)
 

@@ -10,9 +10,9 @@ if sys.platform != "win32":  # on Windows keep the native platform: it knows the
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # no window needed to paint
 pytest.importorskip("PyQt6")
 
-from whiteboard.common.types import BoardSpec, PointerSample  # noqa: E402
-from whiteboard.ui.manager import UIManager  # noqa: E402
-from whiteboard.ui.qt_render import QtUIRenderer  # noqa: E402
+from whiteboard.common.types import BoardSpec, PointerSample
+from whiteboard.ui.manager import UIManager
+from whiteboard.ui.qt_render import QtUIRenderer
 
 BOARD = BoardSpec(1280, 720)
 

@@ -57,7 +57,7 @@ class BoardWindow(QWidget):
             self.show()
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802 (Qt name)
+    def paintEvent(self, event) -> None:
         if self._image is None:
             return
         painter = QPainter(self)
@@ -71,13 +71,13 @@ class BoardWindow(QWidget):
             float(pos.y()) * self.board.height / max(1, self.height()),
         )
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         self.mouse_xy = self._to_board(event.position())
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         self.mouse_xy = self._to_board(event.position())
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802
+    def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key.Key_Escape:
             self._key = ESC
         elif event.text():
@@ -85,7 +85,7 @@ class BoardWindow(QWidget):
         elif event.key() == Qt.Key.Key_Q:
             self._key = ord("q")
 
-    def closeEvent(self, event) -> None:  # noqa: N802
+    def closeEvent(self, event) -> None:
         self._key = ESC  # closing the window quits the loop, like the quit key
         super().closeEvent(event)
 
