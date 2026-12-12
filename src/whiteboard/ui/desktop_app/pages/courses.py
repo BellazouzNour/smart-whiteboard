@@ -304,10 +304,9 @@ class CourseViewer(QWidget):
         on = self.find_btn.isChecked()
         self.find_bar.setVisible(on)
         if on:
-            self.find_edit.setFocus()
             self.find_edit.selectAll()
+            self.window().keyboard.open(self.find_edit, "abc")
         else:
-            self.find_edit.clearFocus()
             self.window().keyboard.hide()
 
     def show_find(self) -> None:

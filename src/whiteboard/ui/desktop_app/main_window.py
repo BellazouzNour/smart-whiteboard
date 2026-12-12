@@ -1,5 +1,6 @@
 from __future__ import annotations
 from .common import *
+from PyQt6.QtGui import QKeySequence, QShortcut
 from .drawing import AnnotView
 from .sources import PaperSource, Surface
 from .widgets import *
@@ -69,6 +70,7 @@ class MainWindow(QMainWindow):
 
         self.keyboard = Keyboard(self)
         self.pointer = PointerOverlay(self)
+        QShortcut(QKeySequence("Q"), self, activated=self.close)
         self.apply_options()
         self.go("home")
 

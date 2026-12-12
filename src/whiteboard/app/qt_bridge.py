@@ -14,7 +14,7 @@ from functools import partial
 import numpy as np
 from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, QTimer
 from PyQt6.QtGui import QContextMenuEvent, QCursor, QImage, QMouseEvent, QPainter, QPixmap
-from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit
+from PyQt6.QtWidgets import QApplication, QLabel
 
 from whiteboard.common.types import ClickEvent, ClickKind, PointerSample
 from whiteboard.input import ClickGenerator, RawKeyEvent, WindowKeyboardInput
@@ -63,8 +63,6 @@ class QtBridge(QObject):
         if name not in self._bound:
             return False
         if self.config.resolved_backend == "keyboard":
-            if isinstance(QApplication.focusWidget(), QLineEdit):
-                return False  # the user is typing text
             if not event.isAutoRepeat():
                 self._window_keys.append(RawKeyEvent(name, kind == QEvent.Type.KeyPress, time.monotonic()))
         return True  # remote: the global listener already has it, do not act twice

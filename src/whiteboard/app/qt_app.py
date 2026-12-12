@@ -82,7 +82,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--mode", choices=("dev", "demo"), help="demo = start the camera at once")
     parser.add_argument("--input", choices=("keyboard", "remote"), help="n / p keys or the remote")
     parser.add_argument("--no-projector", action="store_true", help="demo mode on one screen")
-    parser.add_argument("--fullscreen", action="store_true")
+    parser.add_argument("--windowed", action="store_true", help="normal window instead of full screen")
     args = parser.parse_args(argv)
     config = apply_overrides(load_config(), mode=args.mode, input_backend=args.input,
                              no_projector=args.no_projector)
@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> None:
         window = SmartBoardWindow(config)
     except DemoSetupError as error:
         raise SystemExit(f"Cannot start: {error}") from error
-    window.showFullScreen() if args.fullscreen else window.show()
+    window.show() if args.windowed else window.showFullScreen()
     if config.mode == "demo":
         window.start_camera()
     code = app.exec()

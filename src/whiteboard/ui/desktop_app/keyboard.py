@@ -23,6 +23,8 @@ class KbEdit(QLineEdit):
     def mousePressEvent(self, e) -> None:
         super().mousePressEvent(e)
         self.window().keyboard.open(self, self.kb_layout)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # typing goes through the virtual keyboard
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
 
 
 class Keyboard(QFrame):
