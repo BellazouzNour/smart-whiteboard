@@ -9,6 +9,8 @@ can be resized by drawing it again and moved as one object (see ``objects.py``).
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 from numpy.typing import NDArray
@@ -74,7 +76,7 @@ def _signed_distance(kind: str, x: NDArray, y: NDArray, w: float, h: float) -> N
     if kind == "triangle":
         pts = triangle_points(w, h)
         cx, cy = sum(p[0] for p in pts) / 3, sum(p[1] for p in pts) / 3
-        sd = np.full(x.shape, -1e9)
+        sd = np.full(x.shape, -1e9, dtype=np.float32)
         for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
             ex, ey = x2 - x1, y2 - y1
             norm = math.hypot(ex, ey)
@@ -97,12 +99,90 @@ def ellipse_contains(rect: Rect, xy: Point) -> bool:
     return ((xy[0] - rect.x - a) / a) ** 2 + ((xy[1] - rect.y - b) / b) ** 2 <= 1.0
 
 
-def _paint(frame: NDArray[np.uint8], x0: int, y0: int, coverage: NDArray, color: Color) -> None:
-    """Blend ``color`` into ``frame`` at (x0, y0) with a coverage map (already clipped to the frame)."""
-    h, w = coverage.shape
-    roi = frame[y0 : y0 + h, x0 : x0 + w]
-    alpha = coverage[..., None]
-    roi[:] = (roi * (1.0 - alpha) + np.asarray(color, dtype=np.float64) * alpha).astype(np.uint8)
+@dataclass(frozen=True)
+class Sprite:
+    """A shape drawn once on a transparent background: it is only blended on the frame afterwards.
+
+    ``rgb`` holds the premultiplied color, ``solid`` marks the fully opaque pixels (copied directly) and
+    ``edge`` the few partly transparent ones (anti-aliased border): (rows, columns, alpha, premultiplied color).
+    """
+
+    rgb: NDArray[np.uint8]
+    solid: NDArray[np.bool_]
+    edge: tuple[NDArray, NDArray, NDArray, NDArray]
+    pad: int
+
+    @property
+    def size(self) -> tuple[int, int]:
+        return self.rgb.shape[1], self.rgb.shape[0]
+
+
+def _sprite_pad(width: int) -> int:
+    return int(max(width, 14)) + 3  # room for the thick lines and the head of an arrow
+
+
+@lru_cache(maxsize=96)
+def shape_sprite(
+    kind: str, w: int, h: int, color: Color, width: int, filled: bool, line_from: tuple[int, int]
+) -> Sprite:
+    """Draw a shape of a box w x h (with a margin) on a transparent background. Cached: the picture of a
+    shape does not depend on where it is, so moving it costs a blend and not a new drawing."""
+    if kind not in SHAPE_KINDS:
+        raise ValueError(f"unknown shape {kind!r}, expected one of {SHAPE_KINDS}")
+    pad = _sprite_pad(width)
+    sw, sh = w + 2 * pad, h + 2 * pad
+    x = (np.arange(sw, dtype=np.float32) + (0.5 - pad))[None, :]  # pixel centers in the box coordinates
+    y = (np.arange(sh, dtype=np.float32) + (0.5 - pad))[:, None]
+    premul = np.zeros((sh, sw, 3), np.float32)
+    alpha = np.zeros((sh, sw), np.float32)
+
+    def paint(coverage: NDArray, col: Color) -> None:
+        c = coverage[..., None]
+        premul[:] = premul * (1.0 - c) + np.asarray(col, np.float32) * c
+        alpha[:] = alpha * (1.0 - coverage) + coverage
+
+    if kind in ("line", "arrow"):
+        p1, p2 = line_points(Rect(0, 0, w, h), line_from)
+        segments = [(p1, p2)] if kind == "line" else arrow_segments(p1, p2, width)
+        dist = np.full((sh, sw), 1e9, np.float32)
+        for a, b in segments:
+            dist = np.minimum(dist, _distance_to_segment(x, y, a, b))
+        paint(np.clip(width / 2 + 0.5 - dist, 0.0, 1.0), color)
+    else:
+        sd = _signed_distance(kind, x, y, w, h)
+        if filled:
+            paint(np.clip(0.5 - sd, 0.0, 1.0), color)
+            border = max(2, width // 2)
+            paint(np.clip(0.5 - np.abs(sd + border / 2) + border / 2, 0.0, 1.0), _darker(color))
+        else:
+            paint(np.clip(0.5 - np.abs(sd + width / 2) + width / 2, 0.0, 1.0), color)
+    solid = alpha >= 0.999
+    rows, cols = np.nonzero((alpha > 0) & ~solid)
+    return Sprite(
+        rgb=np.rint(premul).astype(np.uint8),
+        solid=solid,
+        edge=(rows, cols, alpha[rows, cols], premul[rows, cols]),
+        pad=pad,
+    )
+
+
+def blit_sprite(frame: NDArray[np.uint8], sprite: Sprite, x: int, y: int) -> None:
+    """Blend a sprite on ``frame`` with its top-left corner at (x, y) (clipped to the frame)."""
+    fh, fw = frame.shape[:2]
+    w, h = sprite.size
+    sx0, sy0 = max(0, -x), max(0, -y)
+    sx1, sy1 = min(w, fw - x), min(h, fh - y)
+    if sx1 <= sx0 or sy1 <= sy0:
+        return
+    roi = frame[y + sy0 : y + sy1, x + sx0 : x + sx1]
+    np.copyto(roi, sprite.rgb[sy0:sy1, sx0:sx1], where=sprite.solid[sy0:sy1, sx0:sx1, None])
+    rows, cols, alpha, premul = sprite.edge
+    if sx0 or sy0 or sx1 < w or sy1 < h:  # clipped: keep the edge pixels that are on the frame
+        keep = (rows >= sy0) & (rows < sy1) & (cols >= sx0) & (cols < sx1)
+        rows, cols, alpha, premul = rows[keep], cols[keep], alpha[keep], premul[keep]
+    if rows.size:
+        under = frame[y + rows, x + cols].astype(np.float32)
+        frame[y + rows, x + cols] = (premul + under * (1.0 - alpha)[:, None]).astype(np.uint8)
 
 
 def draw_shape(
@@ -119,30 +199,5 @@ def draw_shape(
     ``width`` is the thickness of the border / of the line; ``filled`` fills closed shapes with ``color``
     (with a darker border). ``line_from`` tells which corner a line or an arrow starts from.
     """
-    if kind not in SHAPE_KINDS:
-        raise ValueError(f"unknown shape {kind!r}, expected one of {SHAPE_KINDS}")
-    fh, fw = frame.shape[:2]
-    pad = int(max(width, 14)) + 3  # room for the thick lines and the head of an arrow
-    x0, y0 = max(0, rect.x - pad), max(0, rect.y - pad)
-    x1, y1 = min(fw, rect.x + rect.w + pad), min(fh, rect.y + rect.h + pad)
-    if x1 <= x0 or y1 <= y0:
-        return
-    ys, xs = np.mgrid[y0:y1, x0:x1]
-    x, y = xs + 0.5, ys + 0.5  # pixel centers, board coordinates
-    if kind in ("line", "arrow"):
-        p1, p2 = line_points(rect, line_from)
-        segments = [(p1, p2)] if kind == "line" else arrow_segments(p1, p2, width)
-        dist = np.full(x.shape, 1e9)
-        for a, b in segments:
-            dist = np.minimum(dist, _distance_to_segment(x, y, a, b))
-        _paint(frame, x0, y0, np.clip(width / 2 + 0.5 - dist, 0.0, 1.0), color)
-        return
-    sd = _signed_distance(kind, x - rect.x, y - rect.y, rect.w, rect.h)
-    if filled:
-        _paint(frame, x0, y0, np.clip(0.5 - sd, 0.0, 1.0), color)
-        border = max(2, width // 2)
-        ring = np.clip(0.5 - np.abs(sd + border / 2) + border / 2, 0.0, 1.0)
-        _paint(frame, x0, y0, ring, _darker(color))
-    else:
-        ring = np.clip(0.5 - np.abs(sd + width / 2) + width / 2, 0.0, 1.0)
-        _paint(frame, x0, y0, ring, color)
+    sprite = shape_sprite(kind, rect.w, rect.h, tuple(color), width, filled, tuple(line_from))
+    blit_sprite(frame, sprite, rect.x - sprite.pad, rect.y - sprite.pad)

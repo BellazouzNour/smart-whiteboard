@@ -323,6 +323,31 @@ class QtUIRenderer:
     """Draws every screen of the interface with Qt."""
 
     PORTED = ("desktop", "draw", "images", "lesson", "documents", "settings")
+    STATIC_BACKDROP = ("draw", "settings", "documents")  # screens whose background never changes: drawn once
+
+    def __init__(self) -> None:
+        self._backdrops: dict[tuple, NDArray[np.uint8]] = {}
+
+    def _backdrop(self, ui: UIManager, frame: NDArray[np.uint8]) -> None:
+        """Put the background of a static window (backdrop, title bar, panels, canvas) on ``frame``.
+
+        Its shadows and grid are the most expensive part of a frame and never change, so they are drawn
+        once (per screen, board size and title) and copied afterwards: the pointer does not lag behind.
+        """
+        title = ui._titles.get(ui.screen) or DEFAULT_TITLES.get(ui.screen, "")
+        key = (ui.screen, frame.shape, title)
+        cached = self._backdrops.get(key)
+        if cached is not None:
+            frame[...] = cached
+            return
+        c = Canvas(frame)
+        try:
+            self._window(ui, c)
+        finally:
+            c.end()
+        if len(self._backdrops) >= 12:  # titles of lessons can be many: keep the memory bounded
+            self._backdrops.clear()
+        self._backdrops[key] = frame.copy()
 
     def draw(
         self, ui: UIManager, frame: NDArray[np.uint8], pointer: PointerSample | None
@@ -331,11 +356,14 @@ class QtUIRenderer:
             ui._draw_opencv(frame, pointer)
             return
         ui.hover(pointer)
+        static = ui.screen in self.STATIC_BACKDROP
+        if static:
+            self._backdrop(ui, frame)
         c = Canvas(frame)
         try:
             if ui.screen == "desktop":
                 self._desktop(ui, c)
-            else:
+            elif not static:
                 self._window(ui, c)
             for control in ui.controls_for(ui.screen):
                 if control.kind != "icon":

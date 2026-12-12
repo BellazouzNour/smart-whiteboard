@@ -537,10 +537,11 @@ def main() -> None:
     renderer.config = replace(renderer.config, pointer_radius=round(10 * scale))
     if args.fullscreen:
         renderer.set_fullscreen(True)
+    xy = (BOARD.width / 2, BOARD.height / 2)
     while True:
-        xy = renderer.mouse_position or (BOARD.width / 2, BOARD.height / 2)
         renderer.show(app.frame(xy))
-        key = renderer.poll(15)
+        key = renderer.poll(15)  # the pointer position is read right after the wait, so it is never old
+        xy = renderer.mouse_position or xy
         for dropped in renderer.take_dropped_files():  # drag and drop onto the window
             app.import_lesson(dropped)
         if app.handle_key(key):  # typing in a text box: the key is not a shortcut
