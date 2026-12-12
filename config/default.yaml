@@ -1,0 +1,40 @@
+# Default configuration. Do NOT edit for your own machine:
+# copy to config/local.yaml (git-ignored) and override what you need.
+
+mode: dev                 # dev = mouse + keyboard + normal window | demo = camera + remote + projector
+
+board:
+  width: 1280             # board units = pixels of the rendered interface
+  height: 720
+
+camera:
+  source: 0               # device index, or path to a recorded video
+  width: 1280
+  height: 720
+  fps: 30
+
+hand_tracker:
+  model_path: assets/models/hand_landmarker.task
+  num_hands: 1
+  min_detection_confidence: 0.6
+  min_presence_confidence: 0.5
+  min_tracking_confidence: 0.5
+  pointer_landmark: 8     # 8 = index fingertip (MediaPipe numbering)
+
+input:
+  backend: auto           # auto = keyboard in dev mode, remote in demo mode | keyboard | remote
+  left_click_key: n       # dev keys; replace with the real remote codes (docs/remote_keycodes.md)
+  right_click_key: p
+  remote_left_click_key: page_down    # demo mode: "Next" button of the presentation remote
+  remote_right_click_key: page_up     # demo mode: "Previous" button (see docs/remote_keycodes.md)
+
+
+render:
+  window_name: Smart Whiteboard
+  fullscreen: false
+  monitor_index: 0        # projector monitor in demo mode
+
+
+calibration:                          # written by: python demo/calibrate_projector.py
+  board_file: data/calibration/board.json            # camera -> board (used by the pointer)
+  projector_file: data/calibration/projector.json    # pre-warp of the interface; null = no pre-warp

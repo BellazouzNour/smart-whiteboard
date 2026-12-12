@@ -1,0 +1,122 @@
+"""Automatic projector calibration (camera -> projector). Needs the camera AND the projector.
+
+Run from the repository root:
+    python demo/calibrate_projector.py --projector-x 1920     # projector = screen to the right
+    python demo/calibrate_projector.py --windowed             # try on one screen, no full screen
+
+No click, no manual choice:
+    step 1  projector black      -> finds the 4 corners of the physical board
+    step 2  projected chessboard -> camera -> projector mapping
+    step 3  projected dots       -> closed-loop validation
+If every step passes it writes
+    data/calibration/projector.json   (camera -> projector, used to pre-warp the interface)
+    data/calibration/board.json       (camera -> board, same file as demo/calibrate_board.py)
+then projects a yellow frame so you can CHECK BY EYE that it fills the physical board ('q' = finish).
+If a step fails nothing is written and the message says which step failed.
+
+Before running: the whole board and the whole projection are in the camera view, camera and board do not
+move, dim the room lights if the projection is faint.
+"""
+import argparse
+import logging
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, "src")
+from whiteboard.calibration import build_calibration, save_calibration
+from whiteboard.camera import CameraConfig, OpenCVCamera
+from whiteboard.common.types import BoardSpec
+from whiteboard.projector_calibration import (DEFAULT_CALIBRATION_PATH, AutoCalibrationConfig,
+                                              AutoCalibrator, ProjectorWindow,
+                                              save_projector_calibration, warp_for_projector)
+
+
+def parse_size(text: str) -> tuple[int, int]:
+    w, h = text.lower().split("x")
+    return int(w), int(h)
+
+
+def alignment_interface(spec: BoardSpec) -> np.ndarray:
+    """Test interface in BOARD coordinates: frame, diagonals, crosses at the corners."""
+    img = np.full((spec.height, spec.width, 3), 40, np.uint8)
+    cv2.rectangle(img, (0, 0), (spec.width - 1, spec.height - 1), (0, 255, 255), 10)
+    cv2.line(img, (0, 0), (spec.width - 1, spec.height - 1), (255, 255, 255), 2)
+    cv2.line(img, (spec.width - 1, 0), (0, spec.height - 1), (255, 255, 255), 2)
+    for x in (60, spec.width - 60):
+        for y in (60, spec.height - 60):
+            cv2.drawMarker(img, (x, y), (0, 0, 255), cv2.MARKER_CROSS, 60, 4)
+    cv2.putText(img, "calibration OK? the yellow frame must follow the board edges",
+                (80, spec.height // 2), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+    return img
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--camera", default="0", help="webcam index (default 0)")
+    ap.add_argument("--width", type=int, default=1280)
+    ap.add_argument("--height", type=int, default=720)
+    ap.add_argument("--board-width", type=int, default=1280)
+    ap.add_argument("--board-height", type=int, default=720)
+    ap.add_argument("--projector-size", default="1280x720", help="size of the image sent to the projector")
+    ap.add_argument("--projector-x", type=int, default=0, help="x of the projector screen in the desktop")
+    ap.add_argument("--projector-y", type=int, default=0)
+    ap.add_argument("--windowed", action="store_true", help="do not use full screen (tests)")
+    ap.add_argument("--out", default=DEFAULT_CALIBRATION_PATH)
+    ap.add_argument("--board-out", default="data/calibration/board.json")
+    args = ap.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    proj_size = parse_size(args.projector_size)
+    board = BoardSpec(args.board_width, args.board_height)
+    source = int(args.camera) if args.camera.isdigit() else args.camera
+    camera = OpenCVCamera(CameraConfig(source=source, width=args.width, height=args.height))
+    display = ProjectorWindow(proj_size, (args.projector_x, args.projector_y), fullscreen=not args.windowed)
+
+    def preview(image, text):
+        cv2.putText(image, text, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
+        cv2.imshow("projector calibration (camera view)", image)
+        cv2.waitKey(1)
+
+    try:
+        cfg = AutoCalibrationConfig(projector_size=proj_size, board_spec=board)
+        outcome = AutoCalibrator(camera, display, cfg, preview).run()
+        if not outcome.ok:
+            print(f"\nCALIBRATION REFUSED at {outcome.failed_step.value}:\n  {outcome.message}")
+            print("Nothing was saved.")
+            return 1
+
+        res = outcome.result
+        board_calib = build_calibration(res.board_quad_cam, board, res.camera_size)   # raises if invalid
+        save_projector_calibration(res, args.out)
+        save_calibration(board_calib, args.board_out)
+        print(f"\nCalibration accepted (attempt {outcome.attempts}).")
+        print(f"  saved: {Path(args.out)}  and  {Path(args.board_out)}")
+        for key, value in res.metrics.items():
+            print(f"  {key:32s} {value:8.3f}")
+        print(f"  {'chessboard fit (projector px)':32s} {res.proj_reproj_error_px:8.3f}")
+
+        print("\nVisual check: the yellow frame must follow the physical board edges. 'q' = finish.")
+        frame_img = warp_for_projector(alignment_interface(res.board_spec), res)
+        while True:
+            display.show(frame_img)
+            frame = camera.read()
+            if frame is None:
+                break
+            view = frame.image.copy()
+            cv2.polylines(view, [np.round(res.board_quad_cam).astype(np.int32).reshape(-1, 1, 2)],
+                          True, (0, 255, 0), 2)
+            cv2.imshow("projector calibration (camera view)", view)
+            if cv2.waitKey(1) & 0xFF == ord("q"):
+                break
+        return 0
+    finally:
+        camera.release()
+        display.close()
+        cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,22 @@
+"""Pen definition and presets (subsystem 06)."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Pen:
+    color_bgr: tuple[int, int, int] = (0, 0, 255)   # BGR order, like OpenCV images: this is red
+    thickness: int = 4                              # pixels
+
+
+# Colours the menu can select by name (action "pen:<name>").
+PEN_PRESETS: dict[str, Pen] = {
+    "red": Pen((0, 0, 255), 4),
+    "blue": Pen((255, 100, 0), 4),
+    "green": Pen((0, 200, 0), 4),
+    "white": Pen((255, 255, 255), 4),
+}
+
+# Thicknesses the menu can select by name (action "thickness:<name>").
+THICKNESS_PRESETS: dict[str, int] = {"thin": 2, "medium": 4, "thick": 10}

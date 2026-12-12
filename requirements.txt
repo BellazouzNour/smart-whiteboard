@@ -1,0 +1,9 @@
+# Runtime dependencies. Python >= 3.10 (we use the `X | None` syntax).
+# MediaPipe may not ship wheels for the newest Python: Python 3.11 or 3.12 are the safe choice (check before installing).
+numpy>=1.26          # all core image processing and geometry
+opencv-python>=4.9   # camera capture, window display, imread/imwrite ONLY (justify any other use)
+mediapipe>=0.10     # hand tracking (subsystem 02); if cv2 misbehaves, keep only one OpenCV package
+pynput>=1.7          # global keyboard listener (needed for the remote with the projector)
+PyYAML>=6.0          # config/default.yaml
+PyQt6>=6.5          # graphical interface (ui/desktop_app)
+PyMuPDF>=1.23       # PDF courses
