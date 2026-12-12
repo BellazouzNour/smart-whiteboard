@@ -37,8 +37,8 @@ from whiteboard.content import (
     ImageViewer,
     LessonRenderer,
     LessonStyle,
-    choose_folder_dialog,
-    import_folder,
+    choose_import_dialog,
+    import_any,
     load_lesson,
     resize,
     scan_lessons,
@@ -62,7 +62,7 @@ class DemoApp:
         log: bool = False,
         lesson_dirs: list[Path] | None = None,
         import_dir: Path = USER_LESSONS_DIR,
-        chooser=choose_folder_dialog,
+        chooser=choose_import_dialog,
     ) -> None:
         self.log = log
         self.import_dir = import_dir
@@ -70,7 +70,7 @@ class DemoApp:
             lesson_dirs if lesson_dirs is not None else list(DEFAULT_LESSON_DIRS)
         )
         self.chooser = (
-            chooser  # the system folder picker (replaced by a fake one in tests)
+            chooser  # the system PDF / folder picker (replaced by a fake one in tests)
         )
         self.renderer = Renderer(BOARD)
         self.ui = UIManager(BOARD)
@@ -82,6 +82,13 @@ class DemoApp:
         self.ui.set_window_title(self.lesson.title, screen="lesson")
         style = LessonStyle(show_chrome=False, footer_h=100, body_top=150)
         self.lesson_renderer = LessonRenderer(BOARD, assets_dir=ASSETS, style=style)
+        # image pages (imported PDFs): drawn at the size of the content area, so nothing is cropped
+        area = self.ui.content_area
+        self.image_page_renderer = LessonRenderer(
+            BoardSpec(area.w, area.h),
+            assets_dir=ASSETS,
+            style=LessonStyle(show_chrome=False, footer_h=0, body_top=0),
+        )
         self.images = [cv2.imread(str(ASSETS / "images" / name)) for name in IMAGES]
         w, h = self.ui.thumbnail_size
         self.ui.set_thumbnails([resize(img, (w, h)) for img in self.images])
@@ -115,14 +122,14 @@ class DemoApp:
         self.ui.set_window_title(self.lesson.title, screen="lesson")
 
     def import_lesson(self) -> None:
-        """Ask for a folder of images, copy it into the lessons folder and show it in the library."""
-        folder = self.chooser()
-        if folder is None:
+        """Ask for a PDF or a folder of images, add it to the lessons folder and show it in the library."""
+        source = self.chooser()
+        if source is None:
             return
         try:
-            info = import_folder(folder, self.import_dir)
-        except (ValueError, OSError) as error:
-            print(f"cannot import this folder: {error}")
+            info = import_any(source, self.import_dir)
+        except (ValueError, OSError, RuntimeError) as error:
+            print(f"cannot import this document: {error}")
             return
         self.refresh_library()
         index = next(
@@ -244,9 +251,12 @@ class DemoApp:
             viewer = self.image_viewer
         elif ui.screen == "lesson":
             if self.page_viewer is None or self._page_key != self.lesson.index:
-                page = self.lesson_renderer.render(self.lesson)[
-                    area.y : area.y + area.h, area.x : area.x + area.w
-                ]
+                if self.lesson.current.kind == "image":
+                    page = self.image_page_renderer.render(self.lesson)
+                else:
+                    page = self.lesson_renderer.render(self.lesson)[
+                        area.y : area.y + area.h, area.x : area.x + area.w
+                    ]
                 self.page_viewer = ImageViewer(BoardSpec(area.w, area.h))
                 self.page_viewer.set_image(page.copy())
                 self._page_key = self.lesson.index

@@ -177,3 +177,111 @@ def choose_folder_dialog(title: str = "Choose a folder of images") -> Path | Non
     finally:
         root.destroy()
     return Path(chosen) if chosen else None
+
+
+PDF_RENDER_LONG_SIDE = 2400  # pixels of the longest side of a page: sharp when zoomed, light in memory
+PDF_MAX_PAGES = 200
+
+
+def import_pdf(
+    source: str | Path,
+    lessons_dir: str | Path = USER_LESSONS_DIR,
+    long_side: int = PDF_RENDER_LONG_SIDE,
+) -> LessonInfo:
+    """Turn a PDF into a lesson: one PNG per page in a new folder of the lessons folder.
+
+    Every page is drawn so that its longest side is ``long_side`` pixels, whatever the page size
+    (A4, 16:9 slides...), so the result is never huge nor blurry. Needs PyMuPDF
+    (``pip install pymupdf``). Raises ``FileNotFoundError`` / ``ValueError`` / ``RuntimeError`` and
+    leaves nothing behind when it fails.
+    """
+    source = Path(source)
+    if not source.is_file():
+        raise FileNotFoundError(f"PDF not found: {source}")
+    try:
+        import pymupdf as fitz  # PyMuPDF (older versions: ``import fitz``)
+    except ImportError as error:
+        raise RuntimeError("PDF import needs PyMuPDF: pip install pymupdf") from error
+    try:
+        doc = fitz.open(source)
+    except Exception as error:  # noqa: BLE001  (PyMuPDF raises its own error types)
+        raise ValueError(f"cannot open {source.name}: {error}") from error
+    with doc:
+        count = min(doc.page_count, PDF_MAX_PAGES)
+        if count == 0 or doc.needs_pass:
+            raise ValueError(f"{source.name} is empty or protected by a password")
+        lessons_dir = Path(lessons_dir)
+        lessons_dir.mkdir(parents=True, exist_ok=True)
+        target = lessons_dir / source.stem
+        number = 2
+        while target.exists():
+            target = lessons_dir / f"{source.stem} ({number})"
+            number += 1
+        target.mkdir()
+        try:
+            for index in range(count):
+                page = doc[index]
+                zoom = long_side / max(page.rect.width, page.rect.height)
+                pixmap = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+                pixmap.save(target / f"page-{index + 1:03d}.png")
+        except Exception:
+            shutil.rmtree(target, ignore_errors=True)  # do not leave a half-made lesson
+            raise
+    return LessonInfo(_pretty(target.name), count, target, True)
+
+
+def choose_pdf_dialog(title: str = "Choose a PDF") -> Path | None:
+    """Open the system file picker for a PDF (like ``choose_folder_dialog``). None if cancelled."""
+    try:
+        import tkinter
+        from tkinter import filedialog
+
+        root = tkinter.Tk()
+    except Exception:  # noqa: BLE001
+        log.warning("the file picker is not available on this computer")
+        return None
+    try:
+        root.withdraw()
+        root.attributes("-topmost", True)
+        chosen = filedialog.askopenfilename(
+            title=title, parent=root, filetypes=[("PDF", "*.pdf")]
+        )
+    finally:
+        root.destroy()
+    return Path(chosen) if chosen else None
+
+
+def import_any(source: str | Path, lessons_dir: str | Path = USER_LESSONS_DIR) -> LessonInfo:
+    """Import a PDF (``import_pdf``) or a folder of images (``import_folder``)."""
+    if Path(source).suffix.lower() == ".pdf":
+        return import_pdf(source, lessons_dir)
+    return import_folder(source, lessons_dir)
+
+
+def choose_import_dialog() -> Path | None:
+    """Ask "PDF or folder of images?", then open the matching picker. None if cancelled."""
+    try:
+        import tkinter
+        from tkinter import filedialog, messagebox
+
+        root = tkinter.Tk()
+    except Exception:  # noqa: BLE001
+        log.warning("the file picker is not available on this computer")
+        return None
+    try:
+        root.withdraw()
+        root.attributes("-topmost", True)
+        is_pdf = messagebox.askyesnocancel(
+            "Import", "Import a PDF?\n\nYes = PDF file\nNo = folder of images", parent=root
+        )
+        if is_pdf is None:
+            return None
+        if is_pdf:
+            chosen = filedialog.askopenfilename(
+                title="Choose a PDF", parent=root, filetypes=[("PDF", "*.pdf")]
+            )
+        else:
+            chosen = filedialog.askdirectory(title="Choose a folder of images", parent=root)
+    finally:
+        root.destroy()
+    return Path(chosen) if chosen else None
