@@ -331,7 +331,9 @@ class UIManager:
 
     def draw(self, frame: NDArray[np.uint8], pointer: PointerSample | None) -> None:
         """Draw the current screen on ``frame`` with PyQt6 (see ``qt_render.py``)."""
-        from .qt_render import QtUIRenderer  # imported here: qt_render imports this module
+        from .qt_render import (
+            QtUIRenderer,  # imported here: qt_render imports this module
+        )
 
         if self._qt is None:
             self._qt = QtUIRenderer()

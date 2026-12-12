@@ -204,7 +204,7 @@ def import_pdf(
         raise RuntimeError("PDF import needs PyMuPDF: pip install pymupdf") from error
     try:
         doc = fitz.open(source)
-    except Exception as error:  # noqa: BLE001  (PyMuPDF raises its own error types)
+    except Exception as error:
         raise ValueError(f"cannot open {source.name}: {error}") from error
     with doc:
         count = min(doc.page_count, PDF_MAX_PAGES)

@@ -16,8 +16,6 @@ frame: this painter only draws the interface around it.)
 
 from __future__ import annotations
 
-import math
-
 import numpy as np
 from numpy.typing import NDArray
 from PyQt6.QtCore import QPointF, QRectF, Qt
@@ -48,7 +46,9 @@ def _ensure_app() -> None:
     """Qt needs one application object, even to paint on an image."""
     global _app
     if QGuiApplication.instance() is None:
-        from PyQt6.QtWidgets import QApplication  # a QApplication also lets us open windows
+        from PyQt6.QtWidgets import (
+            QApplication,  # a QApplication also lets us open windows
+        )
 
         _app = QApplication([])
 
@@ -417,7 +417,7 @@ class QtUIRenderer:
 
     def _menu(self, ui: UIManager, c: Canvas) -> None:
         """The settings menu: title with an accent underline, then one button per item."""
-        menu, st, s = ui.menu, ui.menu.style, ui.ctx.s
+        menu, st, _s = ui.menu, ui.menu.style, ui.ctx.s
         layout = menu.layout()
         if not layout:
             return

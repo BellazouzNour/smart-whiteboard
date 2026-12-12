@@ -62,7 +62,7 @@ class LessonStyle:
     show_hint: bool = False  # footer hint about the remote buttons (the toolbar of the window replaces it)
     show_chrome: bool = True  # title bar of image pages and page number; False inside an application window
 
-    def scaled(self, k: float) -> "LessonStyle":
+    def scaled(self, k: float) -> LessonStyle:
         """The same style for a board ``k`` times bigger than 1280 x 720 (sizes and text grow with it)."""
         if k == 1.0:
             return self
