@@ -5,6 +5,7 @@ from PyQt6.QtGui import QFontMetrics
 from whiteboard.drawing import Pen
 from whiteboard.drawing.primitives import ellipse_points, smooth_polyline
 
+from PyQt6.QtGui import QFontMetrics
 from .common import *
 from .primitives import Affine, shrink, view_bgra, view_page
 from .sources import Surface

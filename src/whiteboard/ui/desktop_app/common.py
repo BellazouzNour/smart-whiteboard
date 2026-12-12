@@ -1,24 +1,31 @@
-"""SmartBoard - interactive teaching interface (stand-alone version).
-
-Run:    python smartboard.py              (add --fullscreen for the projector)
-Needs:  pip install PyQt6 pymupdf
-
-In this version the mouse plays the role of the hand and of the remote:
-    left button  = "Next" button of the remote      (left click at the pointer)
-    right button = "Previous" button of the remote  (right click at the pointer)
-The interface only needs a pointer position and these two clicks, so the backend can
-drive it later (it moves the pointer and generates the clicks) without any change here.
-
-File map (read top to bottom):
-    1. Surface / Source ... what can be shown and annotated (blank paper, images, PDF)
-    2. AnnotView ......... the one widget that shows a page, zooms, rotates and draws on it
-    3. small widgets ..... buttons, tool panel, pointer ring
-    4. pages ............. Home, Draw, Courses, Images, Settings
-    5. MainWindow ........ top bar, navigation, presentation mode, themes
-"""
+"""Shared imports and constants of the interface (run it with: python -m whiteboard)."""
 from __future__ import annotations
 
+import re
+import shutil
+import sys
+from functools import partial
 from pathlib import Path
+
+import numpy as np
+
+from PyQt6.QtCore import QPointF, QRect, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import (
+    QColor, QCursor, QFont, QGuiApplication, QIcon, QImage, QImageReader, QPainter,
+    QPainterPath, QPen, QPixmap, QPolygonF, QTransform,
+)
+from PyQt6.QtWidgets import (
+    QApplication, QButtonGroup, QFileDialog, QFrame, QGraphicsDropShadowEffect, QGridLayout,
+    QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
+    QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
+)
+
+from whiteboard.drawing.pen import PALETTE, SIZES
+
+from . import theme
+from .theme import THEMES, make_icon
+from .graphs import GraphsPage
+from .keyboard import KbEdit, Keyboard
 
 try:  # PyMuPDF: renders the pages of a PDF and finds words in them
     import pymupdf as fitz
@@ -44,6 +51,3 @@ ZOOM_STEP = {"Slow": 1.25, "Normal": 1.5, "Fast": 2.0}
 DRAW_TOOLS = [("pen", "Pen", "pen"), ("marker", "Marker", "marker"), ("eraser", "Eraser", "eraser"),
               ("line", "Line", "line"), ("rect", "Rectangle", "rect"), ("triangle", "Triangle", "triangle"),
               ("ellipse", "Ellipse", "ellipse"), ("text", "Text", "text"), ("select", "Move", "hand")]
-
-
-
