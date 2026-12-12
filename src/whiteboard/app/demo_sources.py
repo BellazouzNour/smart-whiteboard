@@ -15,9 +15,10 @@ from numpy.typing import NDArray
 
 from whiteboard.calibration import CalibrationResult
 
+from .background_pointer import BackgroundPointerSource
 from .camera_pointer import CameraPointerSource
 from .config import AppConfig, _resolve
-from .pointer import DemoSetupError, _identity
+from .pointer import DemoSetupError, PointerSource, _identity
 
 RECALIBRATE = "run: python demo/calibrate_projector.py"
 CORNER_TOLERANCE_PX = (
@@ -97,7 +98,7 @@ def load_demo_calibration(
 
 def build_demo_pointer(
     config: AppConfig,
-) -> tuple[CameraPointerSource, Callable[[NDArray[np.uint8]], NDArray[np.uint8]]]:
+) -> tuple[PointerSource, Callable[[NDArray[np.uint8]], NDArray[np.uint8]]]:
     """Calibration, camera and hand tracker. Returns the pointer source and the output pre-warp."""
     calibration, output = load_demo_calibration(config)
 
@@ -124,6 +125,8 @@ def build_demo_pointer(
         raise DemoSetupError(str(exc)) from exc
 
     tracker = PointerTracker(BoardMapper(calibration), calibration.board)
-    return CameraPointerSource(
+    camera_pointer = CameraPointerSource(
         camera, detector, tracker, calibration.image_size
-    ), output
+    )
+    # The camera read and the hand search run in a worker thread: the window must never wait for them.
+    return BackgroundPointerSource(camera_pointer), output

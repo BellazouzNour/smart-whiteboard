@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -149,8 +150,7 @@ class Application:
         self.pointer_source: PointerSource = pointer_source
         self.input_source: InputSource = input_source
         self.click_generator = ClickGenerator(config.active_bindings)
-        # In demo mode the camera read already paces the loop: do not wait more than 1 ms here.
-        self._poll_ms = 1 if config.mode == "demo" else config.frame_delay_ms
+        self._poll_ms = config.frame_delay_ms  # the pointer never blocks: the loop paces itself
         self.ui = UIManager(config.board)
         self.workspace = Workspace(
             config.board, self.ui, assets_dir, lesson_dirs, import_dir, chooser
@@ -234,9 +234,13 @@ class Application:
             self.close()
 
     def close(self) -> None:
-        self.renderer.close()
-        self.input_source.close()
-        self.pointer_source.close()
+        """Release the hardware first (camera and hand tracker run native threads), then the remote
+        listener, and the window last. A failure in one part must not leave the others open."""
+        for part in (self.pointer_source, self.input_source, self.renderer):
+            try:
+                part.close()
+            except Exception:
+                log.exception("error while closing %s", type(part).__name__)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -259,9 +263,9 @@ def main(argv: list[str] | None = None) -> None:
         "--log", action="store_true", help="print the actions in the terminal"
     )
     args = parser.parse_args(argv)
-    logging.basicConfig(
-        level=logging.DEBUG if args.log else logging.INFO, format="%(message)s"
-    )
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if args.log:  # detailed messages for our own code only, not for matplotlib & co
+        logging.getLogger("whiteboard").setLevel(logging.DEBUG)
     config = apply_overrides(
         load_config(),
         mode=args.mode,
@@ -271,6 +275,10 @@ def main(argv: list[str] | None = None) -> None:
     log.info(describe(config))
     try:
         app = Application(config)
+        app.run()
     except DemoSetupError as error:
         raise SystemExit(f"Cannot start: {error}") from error
-    app.run()
+    if getattr(app.pointer_source, "stuck", False):
+        # The camera thread never came back: Windows would wait for it at exit. End the process now.
+        logging.shutdown()
+        os._exit(0)

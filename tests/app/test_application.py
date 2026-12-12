@@ -307,3 +307,22 @@ def test_camera_is_released_when_the_remote_cannot_be_used(monkeypatch):
     with pytest.raises(DemoSetupError):
         application.build_sources(AppConfig(mode="demo"), None)
     assert fake.closed
+
+
+def test_close_releases_the_camera_first_and_the_window_last_even_if_a_part_fails(app):
+    order = []
+
+    class Part:
+        def __init__(self, name, fails=False):
+            self.name, self.fails = name, fails
+
+        def close(self):
+            order.append(self.name)
+            if self.fails:
+                raise RuntimeError("boom")
+
+    app.pointer_source = Part("camera", fails=True)
+    app.input_source = Part("remote")
+    app.renderer = Part("window")
+    app.close()
+    assert order == ["camera", "remote", "window"]
