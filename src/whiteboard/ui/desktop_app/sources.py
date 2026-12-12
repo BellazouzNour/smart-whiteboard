@@ -1,4 +1,5 @@
 from __future__ import annotations
+from whiteboard.drawing import Canvas
 from .common import *
 from .primitives import shrink, view_bgra
 
@@ -22,18 +23,17 @@ def unique_path(folder: Path, name: str) -> Path:
 
 
 class Surface:
-    """One annotatable page: a base picture, a transparent ink layer and an undo history.
+    """One annotatable page: a base picture and the drawing on it (a ``Canvas`` of subsystem 06).
 
-    The base is loaded on demand (``loader``) and can be released to save memory; the ink
+    The base is loaded on demand (``loader``) and can be released to save memory; the canvas
     (what the user drew) is kept, so annotations survive page changes.
     """
 
     def __init__(self, loader) -> None:
         self._loader = loader
         self._base: QImage | None = None
-        self.ink: QImage | None = None  # None = nothing drawn yet
-        self.undo_stack: list[QImage | None] = []
-        self.redo_stack: list[QImage | None] = []
+        self.canvas: Canvas | None = None  # None = nothing drawn yet
+        self.ink: QImage | None = None  # Qt wrapper of the canvas pixels, for display
 
     @property
     def base(self) -> QImage:
@@ -47,40 +47,23 @@ class Surface:
     def size(self) -> QSize:
         return self.base.size()
 
-    def ensure_ink(self) -> QImage:
-        if self.ink is None:
-            self.ink = QImage(self.base.size(), QImage.Format.Format_ARGB32_Premultiplied)
-            self.ink.fill(Qt.GlobalColor.transparent)
-        return self.ink
-
-    def _snapshot(self) -> QImage | None:
-        return None if self.ink is None else self.ink.copy()
-
-    def push_undo(self) -> None:
-        """Call before every change of the ink."""
-        self.undo_stack.append(self._snapshot())
-        del self.undo_stack[:-MAX_UNDO]
-        self.redo_stack.clear()
+    def ensure_canvas(self) -> Canvas:
+        if self.canvas is None:
+            w, h = self.base.width(), self.base.height()
+            self.canvas = Canvas(w, h, (0, 0, 0, 0))
+            self.ink = QImage(self.canvas.image.data, w, h, 4 * w, QImage.Format.Format_ARGB32_Premultiplied)
+        return self.canvas
 
     def undo(self) -> bool:
-        if not self.undo_stack:
-            return False
-        self.redo_stack.append(self._snapshot())
-        self.ink = self.undo_stack.pop()
-        return True
+        return self.canvas is not None and self.canvas.undo()
 
     def redo(self) -> bool:
-        if not self.redo_stack:
-            return False
-        self.undo_stack.append(self._snapshot())
-        self.ink = self.redo_stack.pop()
-        return True
+        return self.canvas is not None and self.canvas.redo()
 
     def clear(self) -> bool:
-        if self.ink is None:
+        if self.canvas is None:
             return False
-        self.push_undo()
-        self.ink = None
+        self.canvas.clear()
         return True
 
 

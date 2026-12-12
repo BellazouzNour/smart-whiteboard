@@ -8,6 +8,8 @@ from dataclasses import dataclass
 class Pen:
     color_bgr: tuple[int, int, int] = (0, 0, 255)   # BGR order, like OpenCV images: this is red
     thickness: int = 4                              # pixels
+    alpha: float = 1.0                              # below 1: see-through (marker)
+    erase: bool = False                             # True: eraser
 
 
 # Colours the menu can select by name (action "pen:<name>").

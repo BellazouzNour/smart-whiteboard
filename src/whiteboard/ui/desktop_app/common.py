@@ -60,7 +60,6 @@ IMAGE_FILTER = "Images (" + " ".join(f"*{e}" for e in sorted(IMAGE_EXT)) + ")"
 PAPER_SIZE = (1600, 900)  # logical size of the drawing paper (16:9)
 MAX_SIDE = 2400  # bigger images are reduced to this (keeps the annotation layer light)
 PDF_SCALE = 2.0  # PDF pages are rendered at 2x (144 dpi)
-MAX_UNDO = 30
 DRAG_PX = 8  # a press that moves further than this is a drag, otherwise it is a click
 POINTER_RADIUS = {"Off": 0, "Small": 10, "Medium": 16, "Large": 26}
 ZOOM_STEP = {"Slow": 1.25, "Normal": 1.5, "Fast": 2.0}

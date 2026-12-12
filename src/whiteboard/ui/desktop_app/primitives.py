@@ -10,7 +10,6 @@ import numpy as np
 
 from whiteboard.calibration.geometry import apply_homography
 from whiteboard.common.resize import sample
-from whiteboard.drawing.primitives import draw_line
 
 
 # ============================================================================= geometry
@@ -61,106 +60,6 @@ def view_bgra(img) -> np.ndarray:
     ptr.setsize(img.sizeInBytes())
     rows = np.frombuffer(ptr, np.uint8).reshape(img.height(), img.bytesPerLine() // 4, 4)
     return rows[:, :img.width()]
-
-
-# ============================================================================= rasterisation
-# Pixels are drawn by the primitives of the main project (whiteboard.drawing), not redefined here.
-def _thickness(r: float) -> int:
-    """Half width (float) used by the interface -> thickness in pixels used by draw_line."""
-    return max(1, int(round(2 * r)))
-
-
-def _box(a, b, r: float, w: int, h: int):
-    """Rectangle (x0, y0, x1, y1) touched by the segment a-b, or None if outside the w x h page."""
-    reach = r + 2
-    x0, y0 = max(int(min(a[0], b[0]) - reach), 0), max(int(min(a[1], b[1]) - reach), 0)
-    x1, y1 = min(int(max(a[0], b[0]) + reach) + 1, w), min(int(max(a[1], b[1]) + reach) + 1, h)
-    return (x0, y0, x1, y1) if x0 < x1 and y0 < y1 else None
-
-
-class StrokeRaster:
-    """Premultiplied BGRA preview of the item being drawn; only the ``dirty`` rectangle is cleared."""
-
-    def __init__(self, w: int, h: int) -> None:
-        self.w, self.h = w, h
-        self.img = np.zeros((h, w, 4), np.uint8)
-        self.dirty: tuple[int, int, int, int] | None = None
-        self.bgra = (0, 0, 0, 255)
-
-    @property
-    def mask(self) -> np.ndarray:
-        """True where the stroke covers the page."""
-        return self.img[..., 3] > 0
-
-    def begin(self, bgr, alpha: float) -> None:
-        self.clear()
-        self.bgra = tuple(int(c * alpha + 0.5) for c in bgr) + (int(255 * alpha + 0.5),)
-
-    def clear(self) -> None:
-        if self.dirty:
-            x0, y0, x1, y1 = self.dirty
-            self.img[y0:y1, x0:x1] = 0
-            self.dirty = None
-
-    def segment(self, a, b, r: float) -> None:
-        box = _box(a, b, r, self.w, self.h)
-        if box is None:
-            return
-        draw_line(self.img, a, b, self.bgra, _thickness(r))
-        d = self.dirty
-        self.dirty = box if d is None else (min(d[0], box[0]), min(d[1], box[1]),
-                                            max(d[2], box[2]), max(d[3], box[3]))
-
-    def polyline(self, pts, r: float) -> None:
-        """A stroke through several points; a single point gives a disk."""
-        if len(pts) == 1:
-            self.segment(pts[0], pts[0], r)
-        for a, b in zip(pts[:-1], pts[1:]):
-            self.segment(a, b, r)
-
-
-def smooth_polyline(pts) -> list[tuple[float, float]]:
-    """Quadratic Bezier through the mid-points: B(t) = (1-t)^2 P0 + 2(1-t)t C + t^2 P2.
-
-    P0 = the previous mid-point, C = the recorded point, P2 = the next mid-point. This is the
-    classic way to turn a jittery list of pointer positions into a smooth curve.
-    """
-    pts = [(float(x), float(y)) for x, y in pts]
-    if len(pts) < 3:
-        return pts
-    out = [pts[0]]
-    cur = np.array(pts[0])
-    for a, b in zip(pts[1:-1], pts[2:]):
-        c, end = np.array(a), (np.array(a) + np.array(b)) / 2
-        n = max(2, int(np.hypot(*(end - cur)) / 2))
-        u = np.linspace(0, 1, n + 1)[1:, None]
-        out.extend(map(tuple, ((1 - u) ** 2 * cur + 2 * (1 - u) * u * c + u * u * end).tolist()))
-        cur = end
-    out.append(pts[-1])
-    return out
-
-
-def ellipse_points(cx: float, cy: float, rx: float, ry: float) -> list[tuple[float, float]]:
-    """Closed polyline (x, y) = (cx + rx cos t, cy + ry sin t), dense enough to look round."""
-    n = max(24, int(np.pi * (rx + ry) / 3))
-    t = np.linspace(0, 2 * np.pi, n + 1)
-    return list(zip((cx + rx * np.cos(t)).tolist(), (cy + ry * np.sin(t)).tolist()))
-
-
-# ============================================================================= blending
-def composite(ink: np.ndarray, mask: np.ndarray, box, bgr, alpha: float) -> None:
-    """Source-over blending in premultiplied alpha:  out = src + dst.(1 - a)  with a = mask.alpha."""
-    x0, y0, x1, y1 = box
-    a = (mask[y0:y1, x0:x1] * alpha)[..., None]
-    dst = ink[y0:y1, x0:x1].astype(np.float32)
-    src = np.concatenate([np.asarray(bgr, np.float32) * a, 255.0 * a], axis=2)
-    ink[y0:y1, x0:x1] = np.clip(src + dst * (1.0 - a) + 0.5, 0, 255).astype(np.uint8)
-
-
-def erase_segment(ink: np.ndarray, a, b, r: float) -> None:
-    """Eraser: draw a transparent line with the main project's draw_line."""
-    draw_line(ink, a, b, (0, 0, 0, 0), _thickness(r))
-
 
 
 # ============================================================================= resampling (common.resize)

@@ -1,8 +1,9 @@
 from __future__ import annotations
+from whiteboard.drawing import Pen
+from whiteboard.drawing.primitives import ellipse_points, smooth_polyline
 from .common import *
 from .sources import Surface, Source, PaperSource, ImageFileSource, PdfSource
-from .primitives import (Affine, StrokeRaster, composite, ellipse_points, erase_segment,
-                         smooth_polyline, view_bgra, view_page)
+from .primitives import Affine, view_page
 
 # ============================================================================= 2. the page view
 class AnnotView(QWidget):
@@ -53,8 +54,6 @@ class AnnotView(QWidget):
         self._pan_from = QPointF()
         self._pan_start = QPointF()
         self._moved = False
-        self._raster: StrokeRaster | None = None  # live preview layer (NumPy)
-        self._raster_img: QImage | None = None  # Qt wrapper of its pixels, used only to display
         self._cache: dict = {}  # resampled layers
         self._reset_stroke()
 
@@ -187,50 +186,36 @@ class AnnotView(QWidget):
             return QColor("black"), self.size * 3 + 10
         return QColor(self.color), float(self.size)
 
-    def _radius(self) -> float:
-        """Half width of the current tool, in page pixels."""
-        return self._style()[1] / self._scale() / 2
+    def _pen(self) -> Pen:
+        """The current tool as a pen of the drawing subsystem (thickness in page pixels)."""
+        c, width = self._style()
+        return Pen((c.blue(), c.green(), c.red()), max(1, round(width / self._scale())),
+                   c.alpha() / 255.0, self.tool == "eraser")
 
-    def _shape_polylines(self, tool: str, start: QPointF, end: QPointF) -> list[list[tuple[float, float]]]:
-        """The outline of a shape as polylines of page points (drawn with the stroke primitive)."""
+    def _shape_points(self) -> list[tuple[float, float]]:
+        """The outline of the shape being drawn, as one polyline of page points."""
+        start, end = self._start, self._end
         x0, x1 = sorted((start.x(), end.x()))
         y0, y1 = sorted((start.y(), end.y()))
-        if tool == "line":
-            return [[(start.x(), start.y()), (end.x(), end.y())]]
-        if tool == "rect":
-            return [[(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]]
-        if tool == "triangle":
-            return [[((x0 + x1) / 2, y0), (x1, y1), (x0, y1), ((x0 + x1) / 2, y0)]]
-        return [ellipse_points((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2)]  # ellipse
+        if self.tool == "line":
+            return [(start.x(), start.y()), (end.x(), end.y())]
+        if self.tool == "rect":
+            return [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+        if self.tool == "triangle":
+            return [((x0 + x1) / 2, y0), (x1, y1), (x0, y1), ((x0 + x1) / 2, y0)]
+        return ellipse_points((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2)
 
-    def _colour_bgra(self) -> tuple[tuple[int, int, int], float]:
-        c, _ = self._style()
-        return (c.blue(), c.green(), c.red()), c.alpha() / 255.0
-
-    def _start_raster(self) -> None:
-        """Get (or allocate) the preview layer for the current page size and prepare it."""
-        s = self.surface.size()
-        r = self._raster
-        if r is None or (r.w, r.h) != (s.width(), s.height()):
-            r = self._raster = StrokeRaster(s.width(), s.height())
-            self._raster_img = QImage(r.img.data, r.w, r.h, 4 * r.w, QImage.Format.Format_ARGB32_Premultiplied)
-        r.begin(*self._colour_bgra())
-
-    def _redraw_shape(self) -> None:
-        self._raster.clear()
-        for poly in self._shape_polylines(self.tool, self._start, self._end):
-            self._raster.polyline(poly, self._radius())
-
-    def _draw_layer(self, p: QPainter, img: QImage, cache: bool, fast: bool) -> None:
+    def _draw_layer(self, p: QPainter, img: QImage, fast: bool, version: int = 0) -> None:
         """Show one page layer, resampled by our own code (zoom and rotation)."""
         k = self._scale()
         rw, rh = self._rotated_size()
         x0 = self.width() / 2 + self.pan.x() - rw * k / 2
         y0 = self.height() / 2 + self.pan.y() - rh * k / 2
         method = "nearest" if fast else "bilinear"
-        key = (img.cacheKey(), self.rotation, k, x0, y0, self.width(), self.height(), method)
-        shown = self._cache.get(key) if cache else None
-        if shown is None:
+        slot = "ink" if version else "page"  # one cached picture per layer
+        key = (img.cacheKey(), version, self.rotation, k, x0, y0, self.width(), self.height(), method)
+        cached = self._cache.get(slot)
+        if cached is None or cached[0] != key:
             ptr = img.constBits()
             ptr.setsize(img.sizeInBytes())
             page = np.frombuffer(ptr, np.uint8).reshape(img.height(), img.width(), 4)
@@ -239,12 +224,8 @@ class AnnotView(QWidget):
                 return
             left, top, px = part
             out = QImage(px.data, px.shape[1], px.shape[0], 4 * px.shape[1], img.format()).copy()
-            shown = (left, top, out)
-            if cache:
-                if len(self._cache) > 4:
-                    self._cache.clear()
-                self._cache[key] = shown
-        p.drawImage(shown[0], shown[1], shown[2])
+            cached = self._cache[slot] = (key, left, top, out)
+        p.drawImage(cached[1], cached[2], cached[3])
 
     # ------------------------------------------------------------------ painting
     def paintEvent(self, _e) -> None:
@@ -262,11 +243,9 @@ class AnnotView(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         base = self.surface.base
         tf = self._tf()
-        self._draw_layer(p, base, True, self._panning)
-        if self.surface.ink is not None:
-            self._draw_layer(p, self.surface.ink, True, self._panning or self._active and self.tool == "eraser")
-        if self._active and self.tool != "eraser" and self._raster is not None and self._raster.dirty:
-            self._draw_layer(p, self._raster_img, False, True)  # the stroke in progress
+        self._draw_layer(p, base, self._panning)
+        if self.surface.canvas is not None:
+            self._draw_layer(p, self.surface.ink, self._panning or self._active, self.surface.canvas.version)
         p.setTransform(QTransform(*tf.as_tuple()))  # search highlights only
         for rect, current in self.hits:  # search results
             p.fillRect(rect, QColor(255, 120, 0, 150) if current else QColor(255, 214, 0, 115))
@@ -302,6 +281,8 @@ class AnnotView(QWidget):
 
     # ------------------------------------------------------------------ strokes
     def _reset_stroke(self) -> None:
+        if self.surface is not None and self.surface.canvas is not None:
+            self.surface.canvas.cancel()  # does nothing after a finished stroke
         self._active = False  # a stroke or a shape is in progress
         self._sticky = False  # it was started by a click: the next click ends it
         self._pts: list[QPointF] = []
@@ -309,26 +290,17 @@ class AnnotView(QWidget):
         self._end: QPointF | None = None
         self._press = QPointF()
         self._far = 0.0  # furthest the pointer went from the press point
-        self._pushed = False  # the eraser already saved an undo step
-        if self._raster is not None:
-            self._raster.clear()
 
     def _begin(self, pos: QPointF) -> None:
         pt = self._to_page(pos)
         self._reset_stroke()
+        if self.tool == "eraser" and self.surface.canvas is None:
+            return  # nothing to erase
         self._active = True
         self._press = QPointF(pos)
         self._pts = [pt]
         self._start = self._end = pt
-        if self.tool == "eraser":
-            if self.surface.ink is not None:
-                self.surface.push_undo()
-                self._pushed = True
-                self._erase_to(pt)
-        else:
-            self._start_raster()
-            if self.tool in self.FREE:
-                self._raster.polyline([(pt.x(), pt.y())], self._radius())  # a click leaves a dot
+        self.surface.ensure_canvas().begin_stroke(self._pen(), (pt.x(), pt.y()))
         self.update()
 
     def _move(self, pos: QPointF) -> None:
@@ -336,47 +308,27 @@ class AnnotView(QWidget):
         self._far = max(self._far, (pos - self._press).manhattanLength())
         if self.tool in self.SHAPES:
             self._end = pt
-            self._redraw_shape()
-        elif self.tool == "eraser":
-            if self._pushed:
-                self._erase_to(pt)
+            self.surface.canvas.set_points(self._shape_points())
         elif (pt - self._pts[-1]).manhattanLength() * self._scale() >= 1.5:
-            last = self._pts[-1]
             self._pts.append(pt)
-            self._raster.segment((last.x(), last.y()), (pt.x(), pt.y()), self._radius())  # incremental preview
+            self.surface.canvas.add_point((pt.x(), pt.y()))
         self.update()
-
-    def _erase_to(self, pt: QPointF) -> None:
-        """Eraser: the ink becomes transparent along last -> pt (NumPy, see primitives.erase_segment)."""
-        last = self._pts[-1]
-        erase_segment(view_bgra(self.surface.ink), (last.x(), last.y()), (pt.x(), pt.y()), self._radius())
-        self._pts.append(pt)
 
     def _commit(self, pos: QPointF | None = None) -> None:
         if pos is not None:
             self._move(pos)
-        if self.tool != "eraser":
-            tiny = self.tool in self.SHAPES and (self._end - self._start).manhattanLength() * self._scale() < 4
-            if not tiny:
-                self.surface.push_undo()
-                ink = view_bgra(self.surface.ensure_ink())
-                raster, r = self._raster, self._radius()
-                raster.clear()
-                if self.tool in self.FREE:  # final stroke: smoothed with Bezier curves
-                    raster.polyline(smooth_polyline([(q.x(), q.y()) for q in self._pts]), r)
-                else:
-                    for poly in self._shape_polylines(self.tool, self._start, self._end):
-                        raster.polyline(poly, r)
-                bgr, alpha = self._colour_bgra()
-                if raster.dirty:  # nothing to blend when the shape lies entirely outside the page
-                    composite(ink, raster.mask, raster.dirty, bgr, alpha)  # blend the coverage on the ink
+        canvas = self.surface.canvas
+        if self.tool in self.SHAPES and (self._end - self._start).manhattanLength() * self._scale() < 4:
+            canvas.cancel()  # too small to be a shape
+        else:
+            if self.tool in ("pen", "marker"):  # final stroke: smoothed with Bezier curves
+                canvas.set_points(smooth_polyline([(q.x(), q.y()) for q in self._pts]))
+            canvas.end_stroke()
         self._reset_stroke()
         self.inkEdited.emit()
         self.update()
 
     def _cancel(self) -> None:
-        if self._pushed:  # the eraser already changed the ink: take it back
-            self.surface.undo()
         self._reset_stroke()
         self.update()
 
