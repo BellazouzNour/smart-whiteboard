@@ -165,7 +165,7 @@ class ToolPanel(QScrollArea):
             b.clicked.connect(partial(self._set_size, s))
             group.addButton(b)
             row.addWidget(b)
-            if s == view.size:
+            if s == view.pen_size:
                 b.setChecked(True)
         lay.addLayout(row)
 
@@ -233,7 +233,7 @@ class ToolPanel(QScrollArea):
         self.view.color = QColor(color)
 
     def _set_size(self, size: int) -> None:
-        self.view.size = size
+        self.view.pen_size = size
         self.view.update()
 
 
@@ -318,7 +318,7 @@ class InkBar(QWidget):
         self.close_flyout()
         self.view.tool = tool
         if tool in self.prefs:
-            color, self.view.size = self.prefs[tool]
+            color, self.view.pen_size = self.prefs[tool]
             if color:
                 self.view.color = QColor(color)
         self.view.update()
@@ -366,7 +366,7 @@ class InkBar(QWidget):
             self.buttons[tool].color = value
             self.buttons[tool].update()
         else:
-            self.view.size = value
+            self.view.pen_size = value
 
     def close_flyout(self) -> None:
         if self.flyout is not None:

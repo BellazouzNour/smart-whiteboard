@@ -60,7 +60,7 @@ class AnnotView(QWidget):
         self.rotation = 0  # 0, 90, 180, 270
         self.tool = "pen"
         self.color = QColor(PALETTE[0])
-        self.size = SIZES[1]
+        self.pen_size = SIZES[1]
         self.zoom_step = 1.5
         self.max_zoom = 8.0
         self.allow_zoom = True
@@ -194,7 +194,7 @@ class AnnotView(QWidget):
         text = self._editor.text().strip()
         self._drop_editor()
         if text and self.surface is not None:
-            px = max(8, round((18 + self.size * 3) / self._scale()))
+            px = max(8, round((18 + self.pen_size * 3) / self._scale()))
             pixels = text_pixels(text, px, self.color)
             self.surface.ensure_canvas().add_picture(pixels, page_pt.x(), page_pt.y() - pixels.shape[0] / 2)
             self.update()
@@ -256,10 +256,10 @@ class AnnotView(QWidget):
         if self.tool == "marker":
             c = QColor(self.color)
             c.setAlpha(105)
-            return c, max(16.0, self.size * 2.6)
+            return c, max(16.0, self.pen_size * 2.6)
         if self.tool == "eraser":
-            return QColor("black"), self.size * 3 + 10
-        return QColor(self.color), float(self.size)
+            return QColor("black"), self.pen_size * 3 + 10
+        return QColor(self.color), float(self.pen_size)
 
     def _pen(self) -> Pen:
         """The current tool as a pen of the drawing subsystem (thickness in page pixels)."""
