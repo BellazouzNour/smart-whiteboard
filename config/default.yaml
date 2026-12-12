@@ -38,3 +38,13 @@ render:
 calibration:                          # written by: python demo/calibrate_projector.py
   board_file: data/calibration/board.json            # camera -> board (used by the pointer)
   projector_file: data/calibration/projector.json    # pre-warp of the interface; null = no pre-warp
+
+
+tracker:                  # pointer smoothing in demo mode (One Euro filter), tune on the real setup
+  min_cutoff: 1.2         # Hz; lower = steadier when the hand is almost still
+  beta: 0.025             # lower = steadier, but the pointer lags more when the hand moves fast
+  derivative_cutoff: 1.0  # Hz; smoothing of the speed estimate
+  hold_s: 0.18            # seconds the pointer stays after the hand is lost
+  max_speed: 2600.0       # board units / s; faster jumps need confirmation
+  outlier_confirmations: 2
+  edge_tolerance: 24.0    # board units outside the board that are still accepted

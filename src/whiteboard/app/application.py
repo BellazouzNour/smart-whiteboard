@@ -103,6 +103,8 @@ def describe(config: AppConfig) -> str:
         parts.append(
             "projector pre-warp: " + ("on" if projected else "off (computer screen)")
         )
+        smoothing = config.tracker
+        parts.append(f"smoothing: min_cutoff={smoothing.min_cutoff}, beta={smoothing.beta}")
     return " | ".join(parts)
 
 

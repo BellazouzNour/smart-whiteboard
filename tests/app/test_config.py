@@ -6,6 +6,7 @@ import pytest
 
 from whiteboard.app import AppConfig, load_config
 from whiteboard.app.config import config_from_dict
+from whiteboard.mapping import FilterConfig
 
 
 def default_config() -> AppConfig:
@@ -120,3 +121,18 @@ def test_input_backend_is_read_from_the_yaml_and_checked():
 
 def test_repository_default_backend_is_auto():
     assert default_config().input_backend == "auto"
+
+
+def test_tracker_section_sets_the_pointer_smoothing():
+    config = config_from_dict({"tracker": {"min_cutoff": 0.5, "beta": 0.012}})
+    assert config.tracker.min_cutoff == 0.5 and config.tracker.beta == 0.012
+    assert config.tracker.hold_s == FilterConfig().hold_s  # what is not set keeps its default
+
+
+def test_unknown_tracker_key_is_rejected():
+    with pytest.raises(ValueError, match="tracker"):
+        config_from_dict({"tracker": {"cutoff": 0.5}})
+
+
+def test_repository_default_tracker_values_are_the_code_defaults():
+    assert default_config().tracker == FilterConfig()

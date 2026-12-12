@@ -124,7 +124,7 @@ def build_demo_pointer(
         camera.release()
         raise DemoSetupError(str(exc)) from exc
 
-    tracker = PointerTracker(BoardMapper(calibration), calibration.board)
+    tracker = PointerTracker(BoardMapper(calibration), calibration.board, config.tracker)
     camera_pointer = CameraPointerSource(
         camera, detector, tracker, calibration.image_size
     )

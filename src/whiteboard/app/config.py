@@ -14,6 +14,7 @@ import yaml
 
 from whiteboard.common.types import BoardSpec
 from whiteboard.input import KeyBindings
+from whiteboard.mapping import FilterConfig
 from whiteboard.rendering import RenderConfig
 
 # src/whiteboard/app/config.py -> parents[3] is the repository root.
@@ -50,6 +51,7 @@ class AppConfig:
         default_factory=lambda: KeyBindings("page_down", "page_up")
     )
     calibration: CalibrationFiles = field(default_factory=CalibrationFiles)
+    tracker: FilterConfig = field(default_factory=FilterConfig)  # pointer smoothing (demo mode)
     # Raw YAML sections, turned into CameraConfig / HandTrackerConfig only in demo mode (the hand
     # tracker imports MediaPipe, which dev mode must not need).
     camera: dict[str, Any] = field(default_factory=dict)
@@ -154,6 +156,7 @@ def config_from_dict(raw: dict[str, Any]) -> AppConfig:
         calibration=_build(
             CalibrationFiles, dict(raw.get("calibration", {})), "calibration"
         ),
+        tracker=_build(FilterConfig, dict(raw.get("tracker", {})), "tracker"),
         camera=dict(raw.get("camera", {})),
         hand_tracker=dict(raw.get("hand_tracker", {})),
         **extra,

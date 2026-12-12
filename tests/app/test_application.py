@@ -259,6 +259,7 @@ def test_start_up_line_tells_what_is_active():
     final = describe(AppConfig(mode="demo"))
     assert "remote" in final and "left=page_down" in final and "pre-warp: on" in final
     assert "mouse" in describe(AppConfig(mode="dev"))
+    assert "min_cutoff=1.2" in final and "beta=0.025" in final
 
 
 def test_keyboard_backend_builds_window_keys_without_any_hardware():
