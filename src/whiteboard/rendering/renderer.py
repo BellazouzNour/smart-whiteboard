@@ -135,6 +135,10 @@ class Renderer:
             raise ValueError(f"frame must have shape {expected}, got {frame.shape}")
         self._ensure_window().set_frame(frame)
 
+    def take_dropped_files(self) -> list:
+        """Files dropped on the window since the last call (list of ``Path``, empty if none)."""
+        return self._window.take_dropped() if self._window is not None else []
+
     def poll(self, delay_ms: int = 1) -> int:
         """Let the window handle its events and return the pressed key code, or -1 if none.
 

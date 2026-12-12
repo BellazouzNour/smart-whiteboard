@@ -73,6 +73,8 @@ DEFAULT_SELECTION: dict[str, object] = {
     "color": "blue",
     "stroke": "medium",
     "pen": False,
+    "tool": "pen",  # Draw window: "pen" (freehand), a shape, or "text"
+    "fill": False,  # Draw window: closed shapes filled or only their border
     "image": "0",
     "document": "0",
 }

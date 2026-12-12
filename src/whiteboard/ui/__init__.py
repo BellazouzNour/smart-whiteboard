@@ -4,7 +4,7 @@ from .desktop import DesktopIcon, default_icons
 from .geometry import expand_rect
 from .manager import UIManager
 from .menu import BACK_ID, Menu, MenuItem, MenuStyle
-from .screens import COLORS, SCREENS, STROKES, Control, DocumentCard
+from .screens import COLORS, SCREENS, STROKES, TOOLS, Control, DocumentCard
 from .structure import default_menu_items, settings_menu_items
 from .theme import LayoutCtx, Theme
 
@@ -13,6 +13,7 @@ __all__ = [
     "COLORS",
     "SCREENS",
     "STROKES",
+    "TOOLS",
     "Control",
     "DesktopIcon",
     "DocumentCard",

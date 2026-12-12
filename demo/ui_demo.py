@@ -7,7 +7,11 @@ Usage (from the repository root):
     python demo/ui_demo.py --tour out_dir  # save a picture of each screen, no window
 
 Keys in the window (dev mode): n = left click (Next), p = right click (Previous), q or ESC = quit.
-Draw window: a left click on the canvas starts / stops drawing. Image window: a left click on the
+Draw window (like Paint): choose a tool above the canvas. Pen: a left click starts / stops drawing. Shape (rectangle,
+ellipse, triangle, line, arrow): a left click sets the first corner, the pointer shows the shape, the next left click
+validates it (right click cancels). Text: a left click places a text box, type with the keyboard, Enter validates.
+A right click on a shape or a text picks it, it follows the pointer, and the next click drops it (drag and drop with
+two buttons). Fill makes closed shapes solid, Delete removes the selected one, Undo the last one. Image window: a left click on the
 picture zooms in at the pointer, a right click zooms out. Lesson window: a left click on the page
 goes to the next page, a right click to the previous one.
 
@@ -30,13 +34,16 @@ import cv2
 import numpy as np
 
 from whiteboard.common.drawing import blit
-from whiteboard.common.types import BoardSpec, ClickEvent, ClickKind, PointerSample
+from whiteboard.common.types import BoardSpec, ClickEvent, ClickKind, PointerSample, Rect
 from whiteboard.content import (
     DEFAULT_LESSON_DIRS,
     USER_LESSONS_DIR,
+    DraggableObject,
     ImageViewer,
     LessonRenderer,
     LessonStyle,
+    ObjectLayer,
+    draw_shape,
     choose_import_dialog,
     import_any,
     load_lesson,
@@ -45,6 +52,7 @@ from whiteboard.content import (
 )
 from whiteboard.rendering import Renderer, Scene
 from whiteboard.ui import COLORS, STROKES, DocumentCard, UIManager
+from whiteboard.ui.screens import content_area
 
 BOARD = BoardSpec()
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
@@ -83,7 +91,7 @@ class DemoApp:
         style = LessonStyle(show_chrome=False, footer_h=100, body_top=150)
         self.lesson_renderer = LessonRenderer(BOARD, assets_dir=ASSETS, style=style)
         # image pages (imported PDFs): drawn at the size of the content area, so nothing is cropped
-        area = self.ui.content_area
+        area = content_area("lesson", self.ui.ctx)
         self.image_page_renderer = LessonRenderer(
             BoardSpec(area.w, area.h),
             assets_dir=ASSETS,
@@ -98,6 +106,11 @@ class DemoApp:
         self._image_key: int | None = None
         self.strokes: list[tuple[tuple[int, int, int], int, list[tuple[int, int]]]] = []
         self.drawing = False
+        self.objects = ObjectLayer([], bounds=content_area("draw", self.ui.ctx))  # shapes and texts of the Draw window
+        self.anchor: tuple[int, int] | None = None  # first corner of the shape being drawn
+        self.created: list[DraggableObject] = []  # shapes and texts in creation order, for Undo
+        self.history: list[str] = []  # "stroke" or "object", in creation order, for Undo
+        self._pointer: tuple[float, float] | None = None
 
     def refresh_library(self) -> None:
         """Read the lessons folders again and show them as cards in the Documents window."""
@@ -121,9 +134,11 @@ class DemoApp:
         self.page_viewer = None
         self.ui.set_window_title(self.lesson.title, screen="lesson")
 
-    def import_lesson(self) -> None:
-        """Ask for a PDF or a folder of images, add it to the lessons folder and show it in the library."""
-        source = self.chooser()
+    def import_lesson(self, source: Path | None = None) -> None:
+        """Import a PDF or a folder of images (given, e.g. dropped on the window, or asked
+        with the picker), add it to the lessons folder and show it in the library."""
+        if source is None:
+            source = self.chooser()
         if source is None:
             return
         try:
@@ -154,9 +169,17 @@ class DemoApp:
         if head == "pen" and tail in dict(COLORS):
             pass  # the interface already remembers the color
         elif action == "draw:clear":
-            self.strokes.clear()
-        elif action == "draw:undo" and self.strokes:
-            self.strokes.pop()
+            self._clear_drawing()
+        elif action == "draw:undo":
+            self._undo()
+        elif action == "draw:delete":
+            self._finish_text()
+            if self.objects.delete_selected():
+                self.created = [o for o in self.created if o in self.objects.objects]
+                self.history = self._history_without_deleted()
+        elif head == "tool":  # another tool (or Fill): whatever was in progress stops
+            self.anchor = None
+            self._finish_text()
         elif action.startswith("lesson:open:"):
             self.open_lesson(int(action.rsplit(":", 1)[1]))
         elif action == "documents:import":
@@ -181,11 +204,14 @@ class DemoApp:
         elif action.startswith("setting:zoom:"):
             self._zoom_step = ZOOM_STEP[action.rsplit(":", 1)[1]]
         elif action == "app:reset":
-            self.strokes.clear()
+            self._clear_drawing()
             self.lesson.restart()
             self.drawing = False
         if action in ("menu:home", "app:reset"):
             self.drawing = False
+            self.anchor = None
+            self._finish_text()
+            self.objects.drop()
 
     _zoom_step = 1.5
 
@@ -201,12 +227,8 @@ class DemoApp:
         if not area.contains(xy):
             return
         local = (xy[0] - area.x, xy[1] - area.y)
-        if self.ui.screen == "draw" and kind is ClickKind.LEFT:
-            self.drawing = (
-                not self.drawing
-            )  # click to start drawing, click again to stop
-            if self.drawing:
-                self.strokes.append((self._pen_color(), self._pen_thickness(), []))
+        if self.ui.screen == "draw":
+            self._draw_click(kind, xy)
         elif self.ui.screen == "images" and self.image_viewer is not None:
             (
                 self.image_viewer.zoom_in
@@ -215,6 +237,130 @@ class DemoApp:
             )(local)
         elif self.ui.screen == "lesson":
             self._run("lesson:next" if kind is ClickKind.LEFT else "lesson:previous")
+
+    # ---------------------------------------------------------------- the Draw window (like Paint)
+    def _draw_click(self, kind: ClickKind, xy: tuple[float, float]) -> None:
+        """A click on the canvas. Right: cancel the shape in progress, else pick / drop an object. Left: the tool."""
+        self._finish_text()
+        if self.objects.holding:  # any click drops the object in the hand
+            self.objects.click(xy)
+            return
+        if kind is ClickKind.RIGHT:
+            if self.anchor is not None:
+                self.anchor = None  # cancel the shape in progress
+            elif self.objects.click(xy):  # pick an object
+                self.drawing = False
+            return
+        tool = str(self.ui.selected["tool"])
+        point = (round(xy[0]), round(xy[1]))
+        if tool == "pen":
+            self.drawing = not self.drawing  # click to start drawing, click again to stop
+            if self.drawing:
+                self.strokes.append((self._pen_color(), self._pen_thickness(), []))
+                self.history.append("stroke")
+        elif tool == "text":
+            obj = DraggableObject(
+                self.objects.new_id("text"),
+                Rect(point[0], point[1], 70, 40),
+                color=self._text_color(),
+                kind="text",
+                width=self._pen_thickness(),
+            )
+            self.objects.add(obj)
+            self.objects.editing = obj
+            self._created(obj)
+        elif self.anchor is None:
+            self.anchor = point  # first corner
+        else:
+            self._create_shape(tool, self.anchor, point)
+            self.anchor = None
+
+    def _shape_geometry(self, a: tuple[int, int], b: tuple[int, int]) -> tuple[Rect, tuple[int, int]]:
+        rect = Rect(min(a[0], b[0]), min(a[1], b[1]), max(1, abs(a[0] - b[0])), max(1, abs(a[1] - b[1])))
+        return rect, (0 if a[0] <= b[0] else 1, 0 if a[1] <= b[1] else 1)
+
+    def _create_shape(self, tool: str, a: tuple[int, int], b: tuple[int, int]) -> None:
+        if max(abs(a[0] - b[0]), abs(a[1] - b[1])) < 8:
+            return  # two clicks at the same place: nothing to draw
+        rect, line_from = self._shape_geometry(a, b)
+        obj = DraggableObject(
+            self.objects.new_id(tool),
+            rect,
+            color=self._pen_color(),
+            kind=tool,
+            filled=bool(self.ui.selected["fill"]),
+            width=self._pen_thickness(),
+            line_from=line_from,
+        )
+        self.objects.add(obj)
+        self._created(obj)
+
+    def _created(self, obj: DraggableObject) -> None:
+        self.created.append(obj)
+        self.history.append("object")
+
+    def _history_without_deleted(self) -> list[str]:
+        """Keep the order of the strokes and the objects that still exist."""
+        objects_left = len(self.created)
+        kept, seen_objects = [], 0
+        for kind in self.history:
+            if kind == "object":
+                seen_objects += 1
+                if seen_objects > objects_left:
+                    continue
+            kept.append(kind)
+        return kept
+
+    def _undo(self) -> None:
+        self._finish_text()
+        self.anchor = None
+        if not self.history:
+            return
+        if self.history.pop() == "stroke":
+            if self.strokes:
+                self.strokes.pop()
+        elif self.created:
+            self.objects.remove(self.created.pop())
+
+    def _clear_drawing(self) -> None:
+        self.strokes.clear()
+        self.objects.clear()
+        self.created.clear()
+        self.history.clear()
+        self.anchor = None
+        self.drawing = False
+
+    # ---------------------------------------------------------------- typing in a text box
+    def _finish_text(self) -> None:
+        """Stop typing; a text box that stayed empty is removed."""
+        obj = self.objects.editing
+        self.objects.editing = None
+        if obj is not None and not obj.text.strip():
+            self.objects.remove(obj)
+            if obj in self.created:
+                self.created.remove(obj)
+                self.history = self._history_without_deleted()
+
+    def handle_key(self, key: int) -> bool:
+        """Keys typed while a text box is being edited. True if the key was used (so it is not a shortcut)."""
+        obj = self.objects.editing
+        if obj is None or key < 0:
+            return False
+        if key in (13, 10, 27):  # Enter or Escape: done
+            self._finish_text()
+        elif key in (8, 127):  # Backspace
+            obj.set_text(obj.text[:-1])
+        elif key >= 32:
+            obj.set_text(obj.text + chr(key))
+        return True
+
+    @property
+    def editing_text(self) -> bool:
+        return self.objects.editing is not None
+
+    def _text_color(self) -> tuple[int, int, int]:
+        color = self._pen_color()
+        return (60, 40, 30) if color == (255, 255, 255) else color  # white text would be invisible on the canvas
 
     def _pen_color(self) -> tuple[int, int, int]:
         return dict(COLORS)[str(self.ui.selected["color"])]
@@ -228,6 +374,9 @@ class DemoApp:
         pointer = PointerSample(time.monotonic(), True, None, xy, 1.0) if xy else None
         if self.drawing and xy and self.strokes and ui.content_area.contains(xy):
             self.strokes[-1][2].append((round(xy[0]), round(xy[1])))
+        self._pointer = xy
+        if xy:
+            self.objects.follow(xy)  # the picked object follows the pointer
         layer = self._content_layer()
         ui.set_lesson_page(self.lesson.index, self.lesson.count)
         if self.page_viewer is not None and ui.screen == "lesson":
@@ -236,7 +385,7 @@ class DemoApp:
             ui.set_zoom(self.image_viewer.zoom)
         scene = Scene(
             layers=[layer] if layer is not None else [],
-            overlays=[lambda f: ui.draw(f, pointer), self._draw_ink],
+            overlays=[lambda f: ui.draw(f, pointer), self._draw_objects, self._draw_ink],
         )
         return self.renderer.compose(scene, pointer)
 
@@ -267,6 +416,20 @@ class DemoApp:
         layer[:] = BACKGROUND
         blit(layer, viewer.render(), area.x, area.y)
         return layer
+
+    def _draw_objects(self, frame: np.ndarray) -> None:
+        if self.ui.screen != "draw":
+            return
+        self.objects.render(frame)
+        tool = str(self.ui.selected["tool"])
+        if self.anchor is not None and self._pointer is not None and tool not in ("pen", "text"):
+            area = self.ui.content_area  # preview of the shape between the first corner and the pointer
+            b = (
+                min(max(round(self._pointer[0]), area.x), area.x + area.w),
+                min(max(round(self._pointer[1]), area.y), area.y + area.h),
+            )
+            rect, line_from = self._shape_geometry(self.anchor, b)
+            draw_shape(frame, tool, rect, self._pen_color(), self._pen_thickness(), bool(self.ui.selected["fill"]), line_from)
 
     def _draw_ink(self, frame: np.ndarray) -> None:
         """The strokes of the Draw window, clipped to the canvas."""
@@ -378,6 +541,10 @@ def main() -> None:
         xy = renderer.mouse_position or (BOARD.width / 2, BOARD.height / 2)
         renderer.show(app.frame(xy))
         key = renderer.poll(15)
+        for dropped in renderer.take_dropped_files():  # drag and drop onto the window
+            app.import_lesson(dropped)
+        if app.handle_key(key):  # typing in a text box: the key is not a shortcut
+            continue
         if key in (ord("q"), 27):
             break
         if key in (ord("n"), ord("p")):

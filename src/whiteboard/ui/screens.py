@@ -34,11 +34,13 @@ COLORS: tuple[tuple[str, Color], ...] = (
     ("orange", (60, 150, 245)),
 )
 STROKES: tuple[tuple[str, int], ...] = (("thin", 3), ("medium", 8), ("thick", 14))
+TOOLS: tuple[str, ...] = ("pen", "rect", "ellipse", "triangle", "line", "arrow", "text")  # like the tools of Paint
+TOOLBAR_HEIGHT = 56  # strip of tools above the canvas of the Draw window (base 720 px)
 
 
 @dataclass(frozen=True)
 class Control:
-    """One clickable thing. ``kind`` is "pill", "swatch", "stroke", "thumb", "card" or "icon"."""
+    """One clickable thing. ``kind`` is "pill", "swatch", "stroke", "tool", "thumb", "card" or "icon"."""
 
     id: str
     rect: Rect
@@ -116,6 +118,22 @@ def draw_controls(ctx: LayoutCtx) -> list[Control]:
                 thickness,
             )
         )
+    for i, name in enumerate(TOOLS):  # the tools: freehand pen, shapes, text (the shape is drawn on the canvas)
+        controls.append(
+            Control(
+                f"tool_{name}",
+                ctx.rect_lt(214 + i * 58, 88, 50, 44),
+                "tool",
+                name,
+                f"tool:{name}",
+                "tool",
+                name,
+            )
+        )
+    controls.append(
+        Control("fill", ctx.rect_lt(634, 88, 100, 44), "pill", "Fill", "tool:fill", "fill", toggle=True)
+    )
+    controls.append(Control("delete", ctx.rect_lt(746, 88, 120, 44), "pill", "Delete", "draw:delete"))
     controls.append(
         Control("undo", ctx.rect_lt(30, 576, 140, 48), "pill", "Undo", "draw:undo")
     )
@@ -265,10 +283,8 @@ def content_area(screen: str, ctx: LayoutCtx) -> Rect:
     """The part of the board left free for the content (canvas, image, lesson page)."""
     top, bottom_bar = ctx.ty(68), ctx.by(634)
     if screen == "draw":
-        left = ctx.lx(200)
-        return Rect(
-            left, ctx.ty(82), ctx.w - left - ctx.px(16), ctx.h - ctx.ty(82) - ctx.px(14)
-        )
+        left, top = ctx.lx(200), ctx.ty(82 + TOOLBAR_HEIGHT + 8)  # under the strip of tools
+        return Rect(left, top, ctx.w - left - ctx.px(16), ctx.h - top - ctx.px(14))
     if screen == "images":
         left = ctx.lx(196)
         return Rect(left, top, ctx.w - left, bottom_bar - top)

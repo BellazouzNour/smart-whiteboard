@@ -9,6 +9,8 @@ window with a smooth filter; for a perfectly sharp picture, give the board the s
 from __future__ import annotations
 
 import numpy as np
+from pathlib import Path
+
 from numpy.typing import NDArray
 from PyQt6.QtCore import QEventLoop, QRectF, Qt, QTimer
 from PyQt6.QtGui import QGuiApplication, QImage, QPainter
@@ -37,6 +39,8 @@ class BoardWindow(QWidget):
         self.mouse_xy: Point | None = None
         self._image: QImage | None = None
         self._key = -1
+        self._dropped: list[Path] = []
+        self.setAcceptDrops(True)  # files dropped on the window (PDF, folders...)
         self.setWindowTitle(title)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.ArrowCursor)
@@ -76,6 +80,21 @@ class BoardWindow(QWidget):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         self.mouse_xy = self._to_board(event.position())
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        for url in event.mimeData().urls():
+            if url.isLocalFile():
+                self._dropped.append(Path(url.toLocalFile()))
+        event.acceptProposedAction()
+
+    def take_dropped(self) -> list[Path]:
+        """The files dropped on the window since the last call."""
+        dropped, self._dropped = self._dropped, []
+        return dropped
 
     def keyPressEvent(self, event) -> None:  # noqa: N802
         if event.key() == Qt.Key.Key_Escape:

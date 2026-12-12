@@ -35,7 +35,8 @@ KNOWN_ACTIONS = {
     "lesson:open:5", "lesson:open:6", "lesson:open:7", "lesson:open:8", "lesson:open:9",
     "lesson:open:10", "lesson:open:11",
     "pen:white", "pen:red", "pen:blue", "pen:green", "pen:yellow", "pen:orange",
-    "pen:thin", "pen:medium", "pen:thick", "pen:toggle", "draw:undo", "draw:clear",
+    "pen:thin", "pen:medium", "pen:thick", "pen:toggle", "draw:undo", "draw:clear", "draw:delete",
+    "tool:pen", "tool:rect", "tool:ellipse", "tool:triangle", "tool:line", "tool:arrow", "tool:text", "tool:fill",
     "zoom:in", "zoom:out", "zoom:reset", "image:select:0", "image:select:1", "image:select:2",
     "image:select:3", "image:select:4", "lesson:previous", "lesson:next", "menu:home", "app:reset",
     "setting:pointer:small", "setting:pointer:medium", "setting:pointer:large",
@@ -794,3 +795,26 @@ def test_widgets_draw_in_every_state_without_crashing():
         frame, Rect(-20, -20, 40, 30), "Edge", theme, 1.0
     )  # partly outside: clipped
     assert frame.any()
+
+
+def test_draw_tools_strip_selects_one_tool_and_fill_is_a_switch():
+    ui = make()
+    ui.set_screen("draw")
+    assert ui.selected["tool"] == "pen" and ui.selected["fill"] is False
+    assert click(ui, "tool_ellipse") == ["tool:ellipse"]
+    assert ui.selected["tool"] == "ellipse"
+    assert click(ui, "fill") == ["tool:fill"] and ui.selected["fill"] is True
+    assert click(ui, "fill") == ["tool:fill"] and ui.selected["fill"] is False
+    assert click(ui, "delete") == ["draw:delete"]
+    assert ui.selected["tool"] == "ellipse"  # the tool stays until another one is chosen
+    ui.reset()
+    assert ui.selected["tool"] == "pen"
+
+
+def test_draw_canvas_is_below_the_tools_strip():
+    ui = make()
+    ui.set_screen("draw")
+    area = ui.content_area
+    for ctl in ui.controls_for("draw"):
+        if ctl.id.startswith("tool_") or ctl.id in ("fill", "delete"):
+            assert ctl.rect.y + ctl.rect.h <= area.y, ctl.id

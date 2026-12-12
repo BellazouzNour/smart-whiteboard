@@ -38,7 +38,7 @@ from whiteboard.common.types import PointerSample, Rect
 
 from .desktop import icon_rect, make_wallpaper
 from .manager import CARDS_PER_PAGE, DEFAULT_TITLES, UIManager
-from .screens import Control
+from .screens import TOOLBAR_HEIGHT, Control
 
 FONT_FAMILIES = ["Segoe UI", "Inter", "DM Sans", "Helvetica Neue", "Arial", "Sans Serif"]
 _app: QGuiApplication | None = None
@@ -198,6 +198,34 @@ def _qrect(r: Rect) -> QRectF:
 
 
 # ----------------------------------------------------------------------------- icons
+def _tool_icon(c: Canvas, name: str, cx: float, cy: float, s: float, color) -> None:
+    """The icon of a drawing tool: what it draws (a pencil, a rectangle, an ellipse...), in a 26 px box."""
+    p = c.p
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(qcolor(color), max(2.0, 2.6 * s), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    h = 13 * s
+    if name == "rect":
+        p.drawRect(QRectF(cx - h, cy - 0.75 * h, 2 * h, 1.5 * h))
+    elif name == "ellipse":
+        p.drawEllipse(QPointF(cx, cy), h, 0.8 * h)
+    elif name == "triangle":
+        p.drawPolygon(QPolygonF([QPointF(cx, cy - h), QPointF(cx + h, cy + 0.85 * h), QPointF(cx - h, cy + 0.85 * h)]))
+    elif name == "line":
+        p.drawLine(QPointF(cx - h, cy + 0.8 * h), QPointF(cx + h, cy - 0.8 * h))
+    elif name == "arrow":
+        tip, tail = QPointF(cx + h, cy - 0.8 * h), QPointF(cx - h, cy + 0.8 * h)
+        p.drawLine(tail, tip)
+        p.drawLine(tip, QPointF(tip.x() - 0.9 * h, tip.y() + 0.1 * h))
+        p.drawLine(tip, QPointF(tip.x() - 0.1 * h, tip.y() + 0.9 * h))
+    elif name == "text":
+        p.drawLine(QPointF(cx - 0.8 * h, cy - 0.8 * h), QPointF(cx + 0.8 * h, cy - 0.8 * h))
+        p.drawLine(QPointF(cx, cy - 0.8 * h), QPointF(cx, cy + 0.9 * h))
+    else:  # "pen": a freehand stroke with a wavy line
+        path = QPainterPath(QPointF(cx - h, cy + 0.4 * h))
+        path.cubicTo(QPointF(cx - 0.5 * h, cy - 1.2 * h), QPointF(cx + 0.1 * h, cy + 1.3 * h), QPointF(cx + h, cy - 0.5 * h))
+        p.drawPath(path)
+
+
 def draw_icon_qt(c: Canvas, name: str, cx: float, cy: float, s: float) -> None:
     """Vector icons, in design units (1.0 = 1280 x 720 board), centered on (cx, cy)."""
     p = c.p
@@ -401,6 +429,9 @@ class QtUIRenderer:
         c.rrect(panel, radius, (255, 255, 255), t.panel, t.outline_normal, 1.5)
         c.text("Colors", ctx.lx(100), ctx.ty(98), 20 * ctx.s, t.text_dim, "center")
         c.text("Thickness", ctx.lx(100), ctx.ty(362), 20 * ctx.s, t.text_dim, "center")
+        strip = _qrect(ctx.rect_lt(200, 82, 1064, TOOLBAR_HEIGHT))  # the tools: pen, shapes, text, fill, delete
+        c.shadow(strip, radius, 0.10, 5)
+        c.rrect(strip, radius, (255, 255, 255), t.panel, t.outline_normal, 1.5)
         area = _qrect(ui.content_area)
         c.shadow(area, radius, 0.12, 6)
         c.rrect(area, radius, t.canvas, t.canvas, t.outline_normal, 1.5)
@@ -474,6 +505,19 @@ class QtUIRenderer:
                 c.p.setBrush(Qt.BrushStyle.NoBrush)
                 c.p.setPen(QPen(qcolor(t.accent if selected else t.outline_hover), max(3, 4 * s)))
                 c.p.drawEllipse(QPointF(cx, cy), rad + 6 * s, rad + 6 * s)
+            return
+        if ctl.kind == "tool":  # a tool of the strip above the canvas, drawn as a small icon
+            fill_top, fill_bot, outline = (255, 255, 255), t.fill_normal, t.outline_normal
+            if pressed:
+                fill_top = fill_bot = t.fill_pressed
+            elif selected:
+                fill_top = fill_bot = t.fill_hover
+                outline = t.accent
+            elif hover:
+                fill_bot, outline = t.fill_hover, t.outline_hover
+            c.shadow(r, 10 * s, 0.12, 3)
+            c.rrect(r, 10 * s, fill_top, fill_bot, outline, 2.4 if selected else 1.3)
+            _tool_icon(c, ctl.value or "", r.center().x(), r.center().y(), s, t.accent if selected else t.text)
             return
         if ctl.kind == "thumb":  # a thumbnail of the image strip (a NumPy picture) with a ring
             thumb = np.ascontiguousarray(ui._thumbnails[int(ctl.value or 0)])
