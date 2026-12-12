@@ -6,3 +6,4 @@ mediapipe>=0.10     # hand tracking (subsystem 02); if cv2 misbehaves, keep only
 pynput>=1.7          # global keyboard listener (needed for the remote with the projector)
 PyYAML>=6.0          # config/default.yaml
 PyQt6>=6.6           # drawing of the interface (subsystem 08) and its fonts
+pymupdf>=1.24        # import de fichiers PDF (subsystem 09)
