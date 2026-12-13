@@ -50,3 +50,24 @@ def test_n_key_clicks_where_the_pointer_is(window, monkeypatch):
     bridge.poll()
     QTest.qWait(100)  # the click is delivered just after poll()
     assert window.stack.currentWidget() is window.pages["images"]
+
+def test_settings_offer_calibration_start_and_stop_separately(window, monkeypatch):
+    from PyQt6.QtWidgets import QMessageBox
+
+    from whiteboard.app.pointer import DemoSetupError
+
+    asked = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: asked.append(args[2]))
+
+    def refuse() -> None:
+        raise DemoSetupError("no calibration: run: python demo/calibrate_projector.py")
+
+    monkeypatch.setattr(window.bridge, "start_camera", refuse)  # independent of this machine's files
+    settings = window.pages["settings"]
+    assert len({id(settings.calibration_button), id(settings.tracking_button), id(settings.stop_button)}) == 3
+    window.start_camera()  # the message says what to do, the mouse pointer stays
+    assert asked == ["no calibration: run: python demo/calibrate_projector.py"]
+    assert settings.calibration_status.text() == "Camera: inactive"
+    window.stop_camera()
+    assert settings.calibration_status.text() == "Camera: inactive (mouse pointer)"
+    assert not window.bridge.camera_active

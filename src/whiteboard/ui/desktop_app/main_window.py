@@ -140,6 +140,12 @@ class MainWindow(QMainWindow):
 
     def start_camera_calibration(self) -> None:
         """Provided by app/qt_app.py, which connects the camera and the remote."""
+        
+    def start_camera(self) -> None:
+        """Provided by app/qt_app.py: hand tracking with the saved calibration."""
+
+    def stop_camera(self) -> None:
+        """Provided by app/qt_app.py: back to the mouse pointer."""
 
     # ------------------------------------------------------------------ keyboard
     def keyPressEvent(self, e) -> None:

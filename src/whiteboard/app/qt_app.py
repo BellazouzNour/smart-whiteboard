@@ -30,6 +30,8 @@ class SmartBoardWindow(MainWindow):
         self.pages["settings"].calibration_status.setText(text)
 
     def start_camera(self) -> None:
+        if self._calibration is not None:  # the calibration script is using the camera
+            return
         try:
             self.bridge.start_camera()
         except DemoSetupError as error:
@@ -37,6 +39,10 @@ class SmartBoardWindow(MainWindow):
             QMessageBox.critical(self, "Camera", str(error))
             return
         self.set_status("Camera: hand tracking active")
+
+    def stop_camera(self) -> None:
+        self.bridge.stop_camera()
+        self.set_status("Camera: inactive (mouse pointer)")
 
     def start_camera_calibration(self) -> None:
         """Run the project's projector calibration, then start hand tracking."""

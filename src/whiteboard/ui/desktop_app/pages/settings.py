@@ -33,9 +33,17 @@ class SettingsPage(QStackedWidget):
         reset = RowButton("Reset application")
         reset.clicked.connect(partial(self.open, "reset"))
         box.addWidget(reset, 0, Qt.AlignmentFlag.AlignHCenter)
-        self.calibration_button = RowButton("Start camera calibration / hand tracking")
+        # Three separate actions: calibrating is long and needs the projector, so starting the hand
+        # tracking with the calibration already saved must not force a new one.
+        self.calibration_button = RowButton("Calibrate camera and projector")
         self.calibration_button.clicked.connect(self.main.start_camera_calibration)
         box.addWidget(self.calibration_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.tracking_button = RowButton("Start hand tracking")
+        self.tracking_button.clicked.connect(self.main.start_camera)
+        box.addWidget(self.tracking_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.stop_button = RowButton("Stop hand tracking")
+        self.stop_button.clicked.connect(self.main.stop_camera)
+        box.addWidget(self.stop_button, 0, Qt.AlignmentFlag.AlignHCenter)
         self.calibration_status = label("Camera backend: inactive", "muted")
         self.calibration_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         box.addWidget(self.calibration_status)
