@@ -83,7 +83,7 @@ python demo/calibrate_projector.py --wall               # bare wall / small proj
 export WHITEBOARD_WARP=opencv                           # emergency exit if the NumPy pre-warp is too slow on a PC
 ```
 
-The same steps can be run from the Settings page of the application. Details: [03_calibration.md](docs/subsystems/03_calibration.md).
+The board / projector calibration can also be started from the Settings page (the lens calibration is run from the command line). Details: [03_calibration.md](docs/subsystems/03_calibration.md). the Settings page of the application. Details: [03_calibration.md](docs/subsystems/03_calibration.md).
 
 ## Documentation index
 

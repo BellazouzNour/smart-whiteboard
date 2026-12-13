@@ -64,6 +64,8 @@ class SmartBoardWindow(MainWindow):
             args.append("--windowed")
         if config.calibration.wall_mode:
             args.append("--wall")
+        if config.calibration.projector_file is None:
+            args.append("--board-only")
         if config.calibration.intrinsics_file is None:
             args.append("--no-intrinsics")
         else:

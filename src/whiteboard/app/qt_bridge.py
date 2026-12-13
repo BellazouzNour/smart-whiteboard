@@ -37,6 +37,7 @@ class QtBridge(QObject):
         super().__init__(window)
         self.window, self.config = window, config
         self._use_keys(config)
+        self._initial_config = config  # keys to restore when the camera stops
         self._window_keys: list[RawKeyEvent] = []  # keys read by Qt (keyboard backend)
         # camera mode (started by start_camera)
         self._source = None
@@ -80,10 +81,15 @@ class QtBridge(QObject):
         from .demo_sources import build_demo_pointer
 
         self.stop_camera()
-        if self.config.mode != "demo":  # camera started from the interface: use the remote too
-            self._use_keys(replace(self.config, mode="demo"))
-        # The source already reads the camera in its own thread (BackgroundPointerSource).
-        self._source, self._warp = build_demo_pointer(self.config)
+        config = self.config if self.config.mode == "demo" else replace(self.config, mode="demo")
+        # Build the camera first: if it fails, the keys stay as they were.
+        source, self._warp = build_demo_pointer(config)
+        try:
+            self._use_keys(config)  # camera started from the interface: use the remote too
+        except Exception:
+            source.close()
+            raise
+        self._source = source
         if self.config.calibration.projector_file is not None:
             self._open_projector()
 
@@ -97,6 +103,8 @@ class QtBridge(QObject):
         if self._projector is not None:
             self._projector.close()
             self._projector = None
+        if self.config is not self._initial_config:  # back to the keys used before
+            self._use_keys(self._initial_config)
 
     @property
     def camera_active(self) -> bool:
