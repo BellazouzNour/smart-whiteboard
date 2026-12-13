@@ -15,6 +15,16 @@ and the interface can be projected exactly on the board. There is ONE calibratio
 (`projector_calibration/core.py`). The lens fingerprint (`lens_id`) is stored in `board.json` and checked at start-up:
 if the lens correction changed, the application refuses to start and asks for a new calibration.
 
+Two options help when the automatic detection is not possible:
+
+- `--manual-corners`: the board is not detected, the user clicks its 4 corners on a camera image (this window also
+  opens by itself if the automatic detection fails; `--no-manual-fallback` disables that).
+- `--wall`: no board at all, the work area is the whole projected image. It is meant for a bare wall, or for a
+  projector smaller than the physical board.
+
+Both still go through the projector chessboard, the closed-loop validation and the yellow frame check: nothing is
+saved before the user accepts.
+
 Owner: **Geometry** | Packages: `src/whiteboard/calibration/` (homography, lens, files) and
 `src/whiteboard/projector_calibration/` (automatic procedure) | Used by: `mapping`, `app`
 
@@ -25,6 +35,10 @@ Owner: **Geometry** | Packages: `src/whiteboard/calibration/` (homography, lens,
 | camera | pixels of the (straightened) image | top-left, x right, y down |
 | board | interface pixels, size `BoardSpec` (1280 x 720) | top-left corner of the board, x right, y down |
 | projector | pixels of the image sent to the projector | top-left, x right, y down |
+
+Pixel convention: a coordinate is the INDEX of a pixel, so the last pixel of the board is (W-1, H-1) = (1279, 719),
+not (W, H). Board corners, homographies, validation points and the projector pre-warp all use it. A projector
+calibration file written with another convention is refused (`projector.json`, version 2).
 
 The board is a plane, so camera -> board is ONE 3x3 matrix `H` (homography): `p_board ~ H p_camera` in homogeneous
 coordinates. The 4 corners of the board (TL, TR, BR, BL) are enough to estimate it.
@@ -81,6 +95,7 @@ It is exported as `ProjectorCalibrationResult` to avoid confusion.
 6. **Human check**: a yellow frame is projected at the board edges. ENTER = accept and save, ESC = reject (nothing is
    written). Both files are written together, only after the acceptance.
 
+
 ## Predefined functions used (justification)
 
 | Function | Why we use it | Reimplemented ourselves? |
@@ -106,6 +121,7 @@ It is exported as `ProjectorCalibrationResult` to avoid confusion.
 | `CalibrationLimits.max_roundtrip_error` | 0.5 | board units |
 | `CalibrationLimits.max_dot_mean_error` / `max_dot_error` | 6.0 / 12.0 | closed-loop error, board units |
 | `MAX_RMS_PX` (lens) | 1.5 | above this the lens calibration is refused |
+| WHITEBOARD_WARP (environment) | numpy | "opencv" switches the projector pre-warp to cv2.warpPerspective if the PC is too slow |
 
 ## Degenerate cases (what actually happens)
 
@@ -119,6 +135,8 @@ It is exported as `ProjectorCalibrationResult` to avoid confusion.
 | Lens correction changed since the board calibration | the application refuses to start (`lens` fingerprint) |
 | `board.json` and `projector.json` from two different calibrations | refused (board corners differ by more than 2 px) |
 | Corrupted or edited file | refused at loading |
+| Clicked corners aligned, identical or implausible | refused at "board" step, nothing saved |
+| Wall mode and part of the projection outside the camera view | refused at "projector" step |
 
 ## Testing
 
@@ -130,3 +148,4 @@ No hardware needed: a simulated camera + projector rig is used (`tests/projector
 | lens calibration, straightening | `tests/calibration_test/test_intrinsics.py` | done |
 | board detection, stabilisation, whole automatic procedure | `tests/projector_calibration/` | done |
 | calibration checks at start-up of demo mode | `tests/app/test_demo_sources.py` | done |
+| manual corners, wall mode, own NumPy warp vs OpenCV | `tests/projector_calibration/test_projector_calibration.py` | done |

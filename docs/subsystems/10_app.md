@@ -12,7 +12,8 @@ Owner: **Interaction + integration** | Package: `src/whiteboard/app/` | Entry po
 | `qt_app.py` | main window, calibration from Settings, command line |
 | `qt_bridge.py` | pointer, clicks and projector output |
 | `startup.py` | command line overrides, choice of the key source |
-| `demo_sources.py`, `camera_pointer.py`, `background_pointer.py` | camera -> hand -> mapping, in a thread |
+| `demo_sources.py`, `camera_pointer.py`, `background_pointer.py` | camera -> hand -> mapping, in a thread loads and checks the calibrations (lens fingerprint, same calibration for board and projector), straightens the camera|
+| pointer.py | PointerSource interface and DemoSetupError |
 
 ## Options
 `--mode dev|demo`, `--input keyboard|remote`, `--no-projector`, `--windowed`
@@ -30,6 +31,8 @@ into clicks. Clicks are delivered just after, so that a dialog never freezes the
 | No camera or calibration | error message, mouse pointer stays |
 | Camera stops | status message in Settings |
 | Camera cannot be released | process exits without waiting |
+| Lens correction changed since the board calibration | the application refuses to start, asks for a new calibration |
+| Calibration rejected on the yellow frame (exit code 3) | status "Calibration rejected: nothing saved", no error box |
 
 ## Testing
 `tests/app/`.

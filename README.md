@@ -17,7 +17,7 @@ at the current pointer position. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md
 
 ## Team and ownership
 
-Each person owns a group of **related** subsystems. Replace the names below.
+Each person owns a group of related subsystems. 
 
 | Person | Role | Subsystems |
 |--------|------|-----------|
@@ -43,7 +43,7 @@ smart-whiteboard/
 ├── tests/                       # pytest, mirrors src/
 ├── demo/                        # small runnable demos per subsystem
 ├── scripts/                     # helper scripts (e.g. identify remote key codes)
-├── assets/                      # images and lesson content used by the app
+├── assets/                      # images and the hand-tracking model
 └── data/                        # calibration files and recordings (git-ignored)
 ```
 
@@ -64,7 +64,7 @@ python -m whiteboard                 # start the app
 |---|---|---|
 | Pointer | mouse (or recorded video) | hand tracked by the camera |
 | Clicks | two keyboard keys (`n` / `p`) | two remote buttons |
-| Output | normal window | projector, fullscreen |
+| Output | full screen (--windowed for a normal window) | projector, fullscreen |
 | Calibration | skipped (identity mapping) | required |
 
 Switch with `mode:` in `config/default.yaml` (or `config/local.yaml`).
@@ -78,6 +78,9 @@ python demo/calibrate_projector.py --projector-x 1920   # board + projector, ENT
 python demo/calibrate_projector.py --board-only         # no projector: camera -> board only
 python -m whiteboard --mode demo                         # camera + remote + projector
 python -m whiteboard --mode demo --no-projector --input keyboard   # demo on a laptop
+python demo/calibrate_projector.py --manual-corners     # click the 4 board corners by hand (also offered if detection fails)
+python demo/calibrate_projector.py --wall               # bare wall / small projector: work area = projected image
+export WHITEBOARD_WARP=opencv                           # emergency exit if the NumPy pre-warp is too slow on a PC
 ```
 
 The same steps can be run from the Settings page of the application. Details: [03_calibration.md](docs/subsystems/03_calibration.md).
@@ -96,26 +99,3 @@ The same steps can be run from the Settings page of the application. Details: [0
 | 08 | UI and menus | Interface | [08_ui.md](docs/subsystems/08_ui.md) |
 | 09 | Content (image, zoom, lesson) | Interface | [09_content.md](docs/subsystems/09_content.md) |
 | 10 | Application core | Interaction | [10_app.md](docs/subsystems/10_app.md) |
-
-## Key dates
-
-| Date | Event |
-|------|-------|
-| 2 Dec 2026 | Early demo (optional, about +2 points). Report due 4 days before: 28 Nov |
-| 9 Dec 2026 | Official demo. Report (PDF, by email) due 5 Dec |
-| 16 Dec 2026 | Fallback demo (about -2 points) |
-
-## Demo checklist (from the project statement)
-
-- [ ] Calibration
-- [ ] Pointer tracking (hand)
-- [ ] Both remote buttons (left / right click)
-- [ ] Menu navigation (main menu + at least one submenu)
-- [ ] Free drawing (clear, at least 2 colours or thicknesses)
-- [ ] Image display and zoom
-- [ ] Coherent lesson sequence, visible pointer, return to main menu, reset
-- [ ] Application starts from its GUI, no code change during the demo
-
-## Submission
-
-One archive named after the team members, containing the commented source, config files and the report PDF.

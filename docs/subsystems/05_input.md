@@ -120,6 +120,6 @@ keyboard: typing uses the virtual keyboard. `q` closes the application.
 
 | Function | Planned tests | Status |
 |----------|---------------|--------|
-| `ClickGenerator` | left/right click, unbound key, key-up, no pointer, bounce, per-button debounce, quick double tap, held key, measured remote timeline, lost key-up, key normalisation, custom bindings (13) | done |
+| `ClickGenerator` | left/right click, unbound key, key-up, no pointer, bounce, per-button debounce, quick double tap, held key, measured remote timeline, lost key-up, key normalisation, custom bindings (16) | done |
 | `WindowKeyboardInput` | press then release, no key, high bits masked, close (4) | done |
 | `GlobalKeyListener` | key naming (3), start/stop, press/release order, empty poll, unreadable key, remote keys to clicks (8) | done |

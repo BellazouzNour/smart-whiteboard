@@ -9,7 +9,7 @@ Four people, ten subsystems, three weeks. These rules keep us fast and avoid mer
 2. **Changing an interface = update the spec first** (small PR), then tell the team, then change the code.
 3. **Everything must run in `dev` mode** (mouse + 2 keyboard keys + normal window). No camera, no projector,
    no remote needed to test your work.
-4. **Implement the basics ourselves.** Smoothing, homography, line drawing and resizing are written with NumPy.
+4. **Implement the basics ourselves.** Smoothing, homography, perspective warp, line drawing and resizing are written with NumPy.
    Hand tracking uses a library (MediaPipe), as allowed by the teacher. Any library or OpenCV function used for
    processing or geometry must be listed in the "Predefined functions" table of the subsystem spec, with the
    reason. We must be able to explain it at the demo.

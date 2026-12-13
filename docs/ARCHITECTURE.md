@@ -14,6 +14,7 @@ interface on it, the teacher points with their **hand** (tracked by the camera, 
  |  (01)  |   |   (02)    |   |  (03, 04)   |   |    (05)      |   | (05, 08)  |   | (06,07,09,10)   |
  +--------+   +-----------+   +-------------+   +--------------+   +-----------+   +-----------------+
 ```
+In demo mode, each camera frame is straightened with the lens calibration (calibration/intrinsics.py) before hand tracking and calibration use it.
 
 The pointer is updated continuously. A key event triggers a left or right click at the **last known** pointer position.
 
@@ -23,6 +24,11 @@ The pointer is updated continuously. A key event triggers a left or right click 
 |------|--------|------|------|---------|
 | **Image** | top-left pixel of the camera frame | x right, y down | camera pixels | 01, 02, 03 |
 | **Board** | top-left corner of the board | x right, y down | **pixels of the rendered interface** (`BoardSpec`) | 04 to 10 |
+| **Projector** | top-left pixel of the projected image | x right, y down | projector pixels | 03 (pre-warp), 07 |
+
+Pixel convention: a coordinate is the INDEX of a pixel, so the last pixel of the board is (W-1, H-1), not (W, H).
+Corners, homographies, validation points and the projector pre-warp all use it; a calibration file written with
+another convention is refused (`projector.json` version 2).
 
 Decision: board units are the pixels of the interface we render (default 1280x720). The homography maps the
 camera image directly to the interface, so what the projector shows and what the pointer coordinates mean are the
@@ -50,7 +56,7 @@ single source of truth** (do not copy it here). Changing it requires the team's 
 |---|---------|------|-----------|-----------|
 | 01 | `camera` | produce frames (webcam or recorded video) | common | Perception |
 | 02 | `hand_tracking` | find the hand and its pointer landmark (fingertip) in a frame | common | Perception |
-| 03 | `calibration` | estimate and validate the image->board homography | common | Geometry |
+| 03 | `calibration` | lens calibration, board detection, camera->board and camera->projector homographies (packages calibration and projector_calibration) | common | Geometry |
 | 04 | `mapping` | apply the homography, smooth the pointer, produce `PointerSample` | 03, common | Geometry |
 | 05 | `input` | read remote/keyboard events, turn them into `ClickEvent` | common | Interaction |
 | 06 | `drawing` | canvas, pens, strokes, objects | common | Interaction |

@@ -15,7 +15,7 @@ Owner: **Interface** | Code: `common/resize.py`, `common/drawing/blit.py`, `ui/d
 ## Algorithm
 For each view pixel `u`, the source position is `(u + 0.5 - x0) / k - 0.5`. Only the visible part is sampled.
 The result is cached; `nearest` is used while drawing or panning. In projection mode the window is grabbed,
-pre-warped with the projector calibration and shown full screen on the projector (`render.monitor_index`).
+pre-warped with the projector calibration by our own inverse-mapping bilinear warp (common/warp.py, tables computed once) and shown full screen on the projector (`render.monitor_index`).
 
 ## Pointer
 Arrow (menus), ring (drawing), magnifier (zoom tool). Sizes: Off, Small, Medium, Large.
@@ -25,9 +25,9 @@ Arrow (menus), ring (drawing), magnifier (zoom tool). Sizes: Off, Small, Medium,
 |----------|-----|
 | `QPainter`, `QImage` | display of pixels, pointer shapes |
 | `QWidget.grab` | copy of the interface for the projector |
-| `cv2.warpPerspective`, `cv2.resize` | projector pre-warp (`projector_calibration`) |
+| `cv2.warpPerspective` | optional fast backend of the projector pre-warp (`WHITEBOARD_WARP=opencv`); the default is our own NumPy warp (`common/warp.py`) |
 
-Zoom and resize are our own NumPy code.
+Zoom, resize and the projector pre-warp are our own NumPy code.
 
 ## Limitations
 No pre-filtering: strong downscaling looks harsh.

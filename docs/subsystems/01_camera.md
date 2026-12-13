@@ -16,6 +16,7 @@ class CameraConfig:
     width: int = 1280
     height: int = 720
     fps: int = 30
+    mirror: bool = False   # flip left-right; keep False for calibration and mapping
 
 @dataclass(frozen=True)
 class Frame:
@@ -37,10 +38,10 @@ class OpenCVCamera:                  # webcam or video file
 
 ## Requirements
 
-- [ ] Open a webcam by index and a video file by path with the same class
-- [ ] Fixed resolution and fps requested; actual values read back and logged
-- [ ] Fail with a clear error if the device cannot be opened
-- [ ] A recorded video plays through `OpenCVCamera` exactly like a webcam, so tests are repeatable without hardware
+- [x] Open a webcam by index and a video file by path with the same class
+- [x] Fixed resolution and fps requested; actual values read back and logged
+- [x] Fail with a clear error if the device cannot be opened
+- [x] A recorded video plays through `OpenCVCamera` exactly like a webcam, so tests are repeatable without hardware
 - [ ] Record a short video helper (`scripts/`) to share hand recordings (a hand pointing at the board) with the team (`data/recordings/`)
 
 ## Dev vs demo
@@ -49,34 +50,46 @@ Used in `demo` only. In `dev` there is no camera (the mouse is the pointer). For
 
 ## Algorithm
 
-_TODO (owner): describe the calculations step by step, with formulas or short code snippets._
+1. `OpenCVCamera.__init__` opens `cv2.VideoCapture(source)`: an integer is a webcam, a string is a video file.
+2. For a webcam only, it requests width, height and fps. A video file already has its own values.
+3. The values really obtained are read back (`actual_size`, `actual_fps`) and logged: a webcam may refuse a request.
+4. `read()` grabs one image; `None` means end of video or lost camera. With `mirror=True` the image is flipped
+   left-right. The image is wrapped in a frozen `Frame` with a monotonic timestamp and a counter.
+5. In demo mode, `app/demo_sources.py` wraps the camera in `UndistortedCamera` (subsystem 03) when a lens calibration
+   exists: every frame is straightened before use.
 
 ## Predefined functions used (justification)
 
 | Function | Why we use it | Reimplemented ourselves? |
 |----------|---------------|--------------------------|
-| _TODO_   | _TODO_        | _TODO_                   |
+| `cv2.VideoCapture`, `.read`, `.set`, `.get`, `.release` | camera and video decoding depend on the operating system and codecs | No |
+| `cv2.flip` | mirror option (off by default) | No |
+| `time.monotonic` | timestamps that never go back | No |
 
 ## Configuration
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| _TODO_    | _TODO_  | _TODO_      |
+| `camera.source` | `0` | device index, or path to a recorded video |
+| `camera.width`, `camera.height` | 1280, 720 | requested resolution; the calibration is valid only for this resolution |
+| `camera.fps` | 30 | requested frame rate |
+| `mirror` (`CameraConfig`) | `False` | keep `False`: calibration and mapping assume an unmirrored image |
 
 ## Degenerate cases (what actually happens)
 
 | Case | Result |
 |------|--------|
-| _TODO_ | _TODO_ |
+| Source cannot be opened | `RuntimeError("Cannot open video source: ...")` |
+| Camera refuses the resolution | the real size is logged; the application refuses a calibration made at another size |
+| End of video or camera lost | `read()` returns `None` |
+| Frames of another size than the lens calibration | `IntrinsicsError`: calibrate the lens again |
 
 ## Performance targets
 
-_TODO: measure first, optimise only if a target is missed._
+Measured on the demo laptop with `python demo/camera_demo.py` (fps printed on the image): [to fill: fps at 1280x720].
 
 ## Testing
 
-Tests live in `tests/` and run with `pytest`. No hardware needed.
-
-| Function | Planned tests | Status |
-|----------|---------------|--------|
-| _TODO_   | _TODO_        | todo   |
+| Function | Tests | Status |
+|----------|-------|--------|
+| video file read like a webcam, mirror, unreadable source | `tests/test_camera.py` (video made on the fly) | done |

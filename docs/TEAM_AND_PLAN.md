@@ -28,9 +28,11 @@ Balance: each person has one algorithm-heavy part and one lighter part, and each
 - [ ] Replace keyboard keys by the two real remote codes (fill `docs/remote_keycodes.md`)
 - [ ] Switch input backend to a global listener (the projector window must not need focus)
 - [ ] Fullscreen on the projector monitor, correct resolution = `BoardSpec`
-- [ ] Re-run calibration with the projector on, check reprojection error at the 4 corners and the centre
+- [ ] Lens calibration once per camera/resolution/zoom: `python demo/calibrate_camera.py`
+- [ ] Board + projector calibration at each installation: `python demo/calibrate_projector.py` (ENTER = accept, ESC = reject); then check the yellow frame on the board edges
+- [ ] Redo the board calibration after any camera, board or projector movement, and after any new lens calibration
+- [ ] Test the emergency options: `--manual-corners`, `--wall`, `WHITEBOARD_WARP=opencv`
 - [ ] Re-check hand tracking (fps, jitter, lost-hand cases) under projected light and room lighting
-- [ ] Save calibration to `data/calibration/` and test the "load last calibration" path
 
 ## 4. Report outline (about 8 pages, English) and who writes what
 

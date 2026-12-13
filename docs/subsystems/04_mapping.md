@@ -53,7 +53,7 @@ Used in `demo` only. In `dev` the mouse already gives board coordinates.
 
 For each frame, `PointerTracker.update` does:
 
-1. **Map**: `board = H * image` (homogeneous coordinates, then division by the third coordinate).
+1. **Map**: `board = H * image` (homogeneous coordinates, then division by the third coordinate). The camera point comes from the straightened frame (lens correction, subsystem 03), so H is applied to straight lines only.
 2. **Check**: the point must be finite and at most `edge_tolerance` units outside the board; a small overshoot is
    clamped to the board edge, anything farther is ignored (as if the hand were lost).
 3. **Outlier**: if the speed since the last accepted point is above `max_speed`, the new point is only accepted after
