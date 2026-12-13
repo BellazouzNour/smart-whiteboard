@@ -56,11 +56,13 @@ class SmartBoardWindow(MainWindow):
                 "--projector-x", str(screen.geometry().x()), "--projector-y", str(screen.geometry().y())]
         if len(screens) == 1:
             args.append("--windowed")
+        if config.calibration.wall_mode:
+            args.append("--wall")
         process = self._calibration = QProcess(self)
         process.setWorkingDirectory(str(REPO_ROOT))
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         process.finished.connect(self._calibration_done)
-        self.set_status("Calibration running... (press q in its window when the frame fits the board)")
+        self.set_status("Calibration running... (if the board is not found, click its 4 corners; press q when the frame fits the board)")
         process.start(sys.executable, args)
 
     def _calibration_done(self, code: int, _status) -> None:

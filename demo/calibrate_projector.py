@@ -26,13 +26,18 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, "src")
-from whiteboard.calibration import build_calibration, save_calibration
+from whiteboard.calibration import (
+    build_calibration,
+    pick_board_corners,
+    save_calibration,
+)
 from whiteboard.camera import CameraConfig, OpenCVCamera
 from whiteboard.common.types import BoardSpec
 from whiteboard.projector_calibration import (
     DEFAULT_CALIBRATION_PATH,
     AutoCalibrationConfig,
     AutoCalibrator,
+    CalibrationStep,
     ProjectorWindow,
     save_projector_calibration,
     warp_for_projector,
@@ -58,6 +63,18 @@ def alignment_interface(spec: BoardSpec) -> np.ndarray:
     return img
 
 
+def click_corners(camera, display, proj_size):
+    """Light the board (white projection), freeze a frame, let the user click the 4 corners."""
+    white = np.full((proj_size[1], proj_size[0], 3), 255, np.uint8)
+    frame = None
+    for _ in range(25):  # let the projector and the camera exposure settle
+        display.show(white)
+        frame = camera.read()
+    if frame is None:
+        return None
+    return pick_board_corners(frame.image)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--camera", default="0", help="webcam index (default 0)")
@@ -69,6 +86,9 @@ def main(argv=None) -> int:
     ap.add_argument("--projector-x", type=int, default=0, help="x of the projector screen in the desktop")
     ap.add_argument("--projector-y", type=int, default=0)
     ap.add_argument("--windowed", action="store_true", help="do not use full screen (tests)")
+    ap.add_argument("--manual-corners", action="store_true", help="click the 4 board corners instead of detecting them")
+    ap.add_argument("--no-manual-fallback", action="store_true", help="do not offer the corner clicks when detection fails")
+    ap.add_argument("--wall", action="store_true", help="wall mode: the work area is the whole projected image")
     ap.add_argument("--out", default=DEFAULT_CALIBRATION_PATH)
     ap.add_argument("--board-out", default="data/calibration/board.json")
     args = ap.parse_args(argv)
@@ -86,8 +106,21 @@ def main(argv=None) -> int:
         cv2.waitKey(1)
 
     try:
-        cfg = AutoCalibrationConfig(projector_size=proj_size, board_spec=board)
-        outcome = AutoCalibrator(camera, display, cfg, preview).run()
+        cfg = AutoCalibrationConfig(projector_size=proj_size, board_spec=board, wall_mode=args.wall)
+        calibrator = AutoCalibrator(camera, display, cfg, preview)
+        manual_quad = None
+        if args.manual_corners and not args.wall:
+            manual_quad = click_corners(camera, display, proj_size)
+            if manual_quad is None:
+                print("Cancelled: nothing was saved.")
+                return 1
+        outcome = calibrator.run(manual_quad)
+        if (not outcome.ok and outcome.failed_step is CalibrationStep.BOARD
+                and manual_quad is None and not args.wall and not args.no_manual_fallback):
+            print(f"\nAutomatic board detection failed: {outcome.message}\nClick the 4 corners of the board by hand.")
+            manual_quad = click_corners(camera, display, proj_size)
+            if manual_quad is not None:
+                outcome = calibrator.run(manual_quad)
         if not outcome.ok:
             print(f"\nCALIBRATION REFUSED at {outcome.failed_step.value}:\n  {outcome.message}")
             print("Nothing was saved.")

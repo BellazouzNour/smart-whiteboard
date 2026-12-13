@@ -36,6 +36,7 @@ render:
 calibration:                          # written by: python demo/calibrate_projector.py
   board_file: data/calibration/board.json            # camera -> board (used by the pointer)
   projector_file: data/calibration/projector.json    # pre-warp of the interface; null = no pre-warp
+  wall_mode: false                                   # true = work area is the whole projection (bare wall)
 
 
 tracker:                  # pointer smoothing in demo mode (One Euro filter), tune on the real setup

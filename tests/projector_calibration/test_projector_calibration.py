@@ -267,3 +267,39 @@ def test_camera_size_mismatch_is_refused():
     check_camera_size(res, (720, 1280, 3))
     with pytest.raises(CalibrationError):
         check_camera_size(res, (480, 640, 3))
+
+# ------------------------------------------------------------------ manual corners (safety net)
+def test_manual_corners_work_when_automatic_detection_fails():
+    dark = SimulatedRig(board_albedo=0.5)  # board as dark as the wall: nothing to detect
+    assert not run(dark, replace(FAST, board_timeout_frames=40)).ok
+    rig = SimulatedRig()  # same room, but now we "click" the 4 corners (a bit imprecise)
+    clicked = BOARD_QUAD + np.array([[1.5, -1.0], [-1.0, 1.2], [0.8, 0.9], [-1.2, -0.7]])
+    out = AutoCalibrator(rig, rig, FAST).run(manual_quad=clicked[[2, 0, 3, 1]])  # any order
+    assert out.ok, out.message
+
+
+def test_manual_corners_that_make_no_sense_are_refused():
+    bad = np.array([[0, 0], [100, 0], [200, 0], [300, 0]], float)
+    rig = SimulatedRig()
+    out = AutoCalibrator(rig, rig, FAST).run_once(manual_quad=bad)
+    assert not out.ok and out.failed_step is CalibrationStep.BOARD
+
+
+# ------------------------------------------------------------------ wall mode
+def test_wall_mode_needs_no_board():
+    rig = SimulatedRig(board_albedo=0.5)  # bare wall
+    out = run(rig, replace(FAST, wall_mode=True))
+    assert out.ok, out.message
+    res = out.result
+    pw, ph = res.projector_size
+    probe_proj = np.array([[0, 0], [pw - 1, 0], [640, 360], [200, 600]], float)
+    cam = apply_homography(rig.H_proj_to_cam, probe_proj)
+    back = apply_homography(res.H_cam_to_board, cam)
+    assert np.abs(back - probe_proj).max() < 2.0  # board unit == projector pixel
+
+
+def test_wall_mode_works_when_projector_is_smaller_than_the_board():
+    small = np.array([[300, 160], [980, 190], [1000, 560], [280, 540]], float)
+    assert not run(SimulatedRig(proj_quad=small)).ok  # normal mode refuses
+    out = run(SimulatedRig(proj_quad=small), replace(FAST, wall_mode=True))
+    assert out.ok, out.message

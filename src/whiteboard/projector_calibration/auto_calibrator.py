@@ -51,8 +51,10 @@ from .core import (
     locate_dots,
     make_chessboard_pattern,
     make_validation_pattern,
+    order_corners,
     order_pattern_corners,
     pattern_difference_image,
+    quad_angles_deg,
     validate_mapping,
 )
 from .projector_display import ProjectorDisplay
@@ -95,6 +97,11 @@ class AutoCalibrationConfig:
 
     attempts: int = 3  # automatic retries, never an endless loop
     retry_delay_s: float = 3.0
+
+    # Wall mode: no board detection. The "board" is the whole projected image, so the
+    # work area is exactly what the projector lights (bare wall, or projector smaller
+    # than the physical board).
+    wall_mode: bool = False
 
 
 @dataclass(frozen=True)
@@ -172,6 +179,43 @@ class AutoCalibrator:
             acc = gray if acc is None else acc + gray
         return acc / self.cfg.average_frames
 
+    def _check_manual_quad(self, quad: np.ndarray) -> np.ndarray:
+        """Accept 4 corners clicked by the user (TL, TR, BR, BL) if they make a real view."""
+        step, cfg = CalibrationStep.BOARD, self.cfg
+        quad = order_corners(np.asarray(quad, dtype=float).reshape(4, 2))  # TL TR BR BL
+        if quad is None:
+            raise _StepFailed(step, "the clicked corners are degenerate (aligned or identical)")
+        angles = quad_angles_deg(quad)
+        if angles.min() < 30.0 or angles.max() > 150.0:
+            raise _StepFailed(step, "the clicked corners do not form a plausible board")
+        if not homography_is_proper(
+            estimate_homography(quad, board_corners(cfg.board_spec)), quad
+        ):
+            raise _StepFailed(step, "the clicked corners give a degenerate mapping")
+        return quad
+
+    def _projection_quad(self, cam_corners: np.ndarray, proj_corners: np.ndarray) -> np.ndarray:
+        """Wall mode: where the 4 corners of the PROJECTED IMAGE are in the camera image."""
+        step, cfg = CalibrationStep.PROJECTION, self.cfg
+        pw, ph = cfg.projector_size
+        H_proj_to_cam = np.linalg.inv(estimate_homography(cam_corners, proj_corners))
+        frame = np.array([[0, 0], [pw - 1, 0], [pw - 1, ph - 1], [0, ph - 1]], float)
+        quad = apply_homography(H_proj_to_cam, frame)
+        cw, ch = self._camera_size
+        if (
+            quad[:, 0].min() < 0
+            or quad[:, 1].min() < 0
+            or quad[:, 0].max() > cw - 1
+            or quad[:, 1].max() > ch - 1
+        ):
+            raise _StepFailed(
+                step,
+                "part of the projected image is outside the camera view "
+                "(move the camera back or re-aim it)",
+            )
+        return quad
+
+
     # --------------------------------------------------------------------- steps
     def _step_board(self) -> np.ndarray:
         step, cfg = CalibrationStep.BOARD, self.cfg
@@ -198,7 +242,8 @@ class AutoCalibrator:
             raise _StepFailed(
                 step,
                 "no rectangle looking like a board was found: the whole board must be "
-                "visible, well lit, and contrast with the wall",
+                "visible, well lit, and contrast with the wall (otherwise click the 4 "
+                "corners by hand, or use the wall mode)",
             )
         raise _StepFailed(
             step,
@@ -207,7 +252,7 @@ class AutoCalibrator:
             f"(camera or board moving, flicker, unstable exposure)",
         )
 
-    def _step_projection(self, quad: np.ndarray) -> CalibrationResult:
+    def _step_projection(self, quad: np.ndarray | None) -> CalibrationResult:
         step, cfg = CalibrationStep.PROJECTION, self.cfg
         pattern, known = make_chessboard_pattern(cfg.projector_size, cfg.pattern)
         inverse = cv2.bitwise_not(pattern)
@@ -236,6 +281,8 @@ class AutoCalibrator:
             corners = order_pattern_corners(
                 corners, known, diff_image, cfg.projector_size, cfg.pattern
             )
+            if quad is None:  # wall mode: the board is the projected image itself
+                quad = self._projection_quad(corners, known)
             result = compute_calibration(
                 quad,
                 corners,
@@ -282,11 +329,20 @@ class AutoCalibrator:
         return replace(result, metrics=metrics)
 
     # ------------------------------------------------------------------- driving
-    def run_once(self) -> AutoCalibrationOutcome:
-        """One full attempt. Never raises for an expected failure."""
+    def run_once(self, manual_quad: np.ndarray | None = None) -> AutoCalibrationOutcome:
+        """One full attempt. Never raises for an expected failure.
+
+        manual_quad : 4 corners clicked by the user (TL, TR, BR, BL, camera pixels). When
+                      given, the automatic board detection (step 1) is skipped.
+        """
         step = CalibrationStep.BOARD  # step being executed, to report it if a ValueError escapes
         try:
-            quad = self._step_board()
+            if self.cfg.wall_mode:
+                quad = None  # computed in step 2 from the projected image
+            elif manual_quad is not None:
+                quad = self._check_manual_quad(manual_quad)
+            else:
+                quad = self._step_board()
             step = CalibrationStep.PROJECTION
             result = self._step_projection(quad)
             step = CalibrationStep.VALIDATION
@@ -301,19 +357,17 @@ class AutoCalibrator:
             self.display.show(self._black)
         return AutoCalibrationOutcome(True, result, None, "calibration accepted")
 
-    def run(self) -> AutoCalibrationOutcome:
+    def run(self, manual_quad: np.ndarray | None = None) -> AutoCalibrationOutcome:
         """Up to cfg.attempts automatic attempts, spaced by cfg.retry_delay_s."""
         outcome = None
         for attempt in range(1, self.cfg.attempts + 1):
             log.info("calibration attempt %d/%d", attempt, self.cfg.attempts)
-            outcome = replace(self.run_once(), attempts=attempt)
+            outcome = replace(self.run_once(manual_quad), attempts=attempt)
             if outcome.ok:
                 return outcome
             if attempt < self.cfg.attempts:
                 deadline = time.monotonic() + self.cfg.retry_delay_s
-                while (
-                    time.monotonic() < deadline
-                ):  # keep the window responsive while waiting
+                while time.monotonic() < deadline:  # keep the window responsive while waiting
                     self.display.show(self._black)
                     time.sleep(0.05)
         return replace(

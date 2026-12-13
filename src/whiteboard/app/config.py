@@ -45,6 +45,7 @@ class CalibrationFiles:
     projector_file: str | None = (
         "data/calibration/projector.json"  # pre-warp; None = no pre-warp
     )
+    wall_mode: bool = False  # True: the work area is the whole projection (no board detection)
 
 
 @dataclass(frozen=True)

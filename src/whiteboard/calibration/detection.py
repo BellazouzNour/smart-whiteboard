@@ -126,7 +126,7 @@ def detect_board(
             candidates.append((score, corners, ar))
     if not candidates:
         raise BoardNotFoundError(
-            "No reliable board quadrilateral detected. Improve contrast/lighting or use manual fallback."
+            "No reliable board quadrilateral detected. Improve contrast/lighting or click the corners: python demo/calibrate_projector.py --manual-corners."
         )
     candidates.sort(key=lambda x: x[0], reverse=True)
     score, corners, area_ratio = candidates[0]

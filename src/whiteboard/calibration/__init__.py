@@ -19,6 +19,7 @@ from .geometry import (
     estimate_homography,
     reprojection_error,
 )
+from .manual import order_clicked_corners, pick_board_corners
 
 __all__ = [
     "BoardDetection",
@@ -34,4 +35,6 @@ __all__ = [
     "load_calibration",
     "reprojection_error",
     "save_calibration",
+    "order_clicked_corners",
+    "pick_board_corners",
 ]
