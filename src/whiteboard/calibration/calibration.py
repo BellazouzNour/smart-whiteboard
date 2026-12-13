@@ -29,6 +29,7 @@ class CalibrationResult:
     created_at: str
     image_size: tuple[int, int] | None = None  # width, height
     detection_confidence: float = 1.0
+    lens: str = "none"
 
 
 def _validation_points(corners: NDArray) -> NDArray:
@@ -70,6 +71,7 @@ def build_calibration(
     board: BoardSpec,
     image_size: tuple[int, int] | None = None,
     confidence: float = 1.0,
+    lens: str = "none",
 ) -> CalibrationResult:
     """Create and validate a camera-image to interface-board transform."""
     corners = np.asarray(image_corners, dtype=np.float64)
@@ -109,6 +111,7 @@ def build_calibration(
         datetime.now(timezone.utc).isoformat(),
         image_size,
         float(confidence),
+        lens,
     )
 
 
@@ -187,6 +190,7 @@ def save_calibration(result: CalibrationResult, path: str | Path) -> None:
         "created_at": result.created_at,
         "image_size": result.image_size,
         "detection_confidence": result.detection_confidence,
+        "lens": result.lens,
     }
     tmp = target.with_suffix(target.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -223,4 +227,5 @@ def load_calibration(path: str | Path) -> CalibrationResult:
         str(data["created_at"]),
         verified.image_size,
         verified.detection_confidence,
+        str(data.get("lens", "unknown")),
     )

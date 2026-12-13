@@ -50,7 +50,7 @@ def files(tmp_path, accepted):
 
 def config_for(board, projector) -> AppConfig:
     return AppConfig(
-        mode="demo", calibration=CalibrationFiles(str(board), str(projector))
+        mode="demo", calibration=CalibrationFiles(str(board), str(projector), intrinsics_file=None)
     )
 
 
@@ -64,7 +64,7 @@ def test_valid_calibration_gives_a_pointer_calibration_and_a_prewarp(files):
 
 
 def test_no_prewarp_when_the_projector_file_is_disabled(files):
-    config = AppConfig(mode="demo", calibration=CalibrationFiles(str(files[0]), None))
+    config = AppConfig(mode="demo", calibration=CalibrationFiles(str(files[0]), None, intrinsics_file=None))
     _, output = load_demo_calibration(config)
     frame = np.zeros((720, 1280, 3), np.uint8)
     assert output(frame) is frame
@@ -102,4 +102,16 @@ def test_board_and_projector_files_from_different_calibrations_are_refused(
         build_calibration(other, accepted.board_spec, accepted.camera_size), files[0]
     )
     with pytest.raises(DemoSetupError, match="same calibration"):
+        load_demo_calibration(config_for(*files))
+
+
+def test_board_calibrated_with_another_lens_correction_is_refused(files, accepted):
+    save_calibration(
+        build_calibration(
+            accepted.board_quad_cam, accepted.board_spec, accepted.camera_size,
+            lens="abc123",
+        ),
+        files[0],
+    )
+    with pytest.raises(DemoSetupError, match="lens"):
         load_demo_calibration(config_for(*files))

@@ -26,6 +26,26 @@ CORNER_TOLERANCE_PX = (
 )
 
 
+def _check_lens(config: AppConfig, calibration: CalibrationResult) -> None:
+    """The frames of the application must be straightened exactly like the calibration frames."""
+    from whiteboard.calibration import IntrinsicsError, lens_id, load_intrinsics
+
+    intr = None
+    if config.calibration.intrinsics_file:
+        try:
+            intr = load_intrinsics(_resolve(config.calibration.intrinsics_file))
+        except FileNotFoundError:
+            pass  # no lens calibration: the application applies no correction
+        except IntrinsicsError as exc:
+            raise DemoSetupError(
+                f"unusable lens calibration ({exc}): run: python demo/calibrate_camera.py"
+            ) from exc
+    if calibration.lens != lens_id(intr):
+        raise DemoSetupError(
+            f"the lens correction changed since the board calibration: {RECALIBRATE}"
+        )
+
+
 def load_demo_calibration(
     config: AppConfig,
 ) -> tuple[CalibrationResult, Callable[[NDArray[np.uint8]], NDArray[np.uint8]]]:
@@ -52,6 +72,7 @@ def load_demo_calibration(
             f"the calibration is for a {calibration.board.width}x{calibration.board.height} board "
             f"but the configuration says {config.board.width}x{config.board.height}: {RECALIBRATE}"
         )
+    _check_lens(config, calibration)
     if files.projector_file is None:
         return calibration, _identity  # tests on a laptop screen: no pre-warp
 
@@ -86,16 +107,6 @@ def load_demo_calibration(
             f"the interface is {config.board.width}x{config.board.height} but the projector image "
             f"was calibrated at {projector.projector_size[0]}x{projector.projector_size[1]}: "
             f"{RECALIBRATE} --projector-size {config.board.width}x{config.board.height}"
-        )
-    intrinsics = _resolve(files.intrinsics_file) if files.intrinsics_file else None
-    if (
-        intrinsics is not None
-        and intrinsics.exists()
-        and intrinsics.stat().st_mtime > board_path.stat().st_mtime
-    ):
-        raise DemoSetupError(
-            "the lens calibration is newer than the board calibration (frames are not "
-            f"straightened the same way): {RECALIBRATE}"
         )
     moved = np.abs(projector.board_quad_cam - calibration.image_corners).max()
     if moved > CORNER_TOLERANCE_PX:

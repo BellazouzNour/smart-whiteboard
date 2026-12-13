@@ -31,6 +31,7 @@ from whiteboard.calibration import (
     DEFAULT_INTRINSICS_PATH,
     IntrinsicsError,
     wrap_with_intrinsics,
+    lens_id,
 )
 from whiteboard.camera import CameraConfig, OpenCVCamera
 from whiteboard.common.types import BoardSpec
@@ -125,6 +126,7 @@ def main(argv=None) -> int:
     board = BoardSpec(args.board_width, args.board_height)
     source = int(args.camera) if args.camera.isdigit() else args.camera
     camera = OpenCVCamera(CameraConfig(source=source, width=args.width, height=args.height))
+    intr = None
     if not args.no_intrinsics:
         try:
             camera, intr = wrap_with_intrinsics(camera, args.intrinsics)
@@ -162,7 +164,8 @@ def main(argv=None) -> int:
             return 1
 
         res = outcome.result
-        board_calib = build_calibration(res.board_quad_cam, board, res.camera_size)   # raises if invalid
+        board_calib = build_calibration(res.board_quad_cam, board, res.camera_size,
+                                        lens=lens_id(intr))   # raises if invalid
         print(f"\nAutomatic checks passed (attempt {outcome.attempts}).")
         for key, value in res.metrics.items():
             print(f"  {key:32s} {value:8.3f}")

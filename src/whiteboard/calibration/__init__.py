@@ -31,6 +31,7 @@ from .intrinsics import (
     load_intrinsics,
     save_intrinsics,
     wrap_with_intrinsics,
+    lens_id,
 )
 
 __all__ = [
@@ -59,4 +60,5 @@ __all__ = [
     "load_intrinsics",
     "save_intrinsics",
     "wrap_with_intrinsics",
+    "lens_id",
 ]

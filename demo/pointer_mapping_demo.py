@@ -24,7 +24,12 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, "src")
-from whiteboard.calibration import load_calibration
+from whiteboard.calibration import (
+    DEFAULT_INTRINSICS_PATH,
+    lens_id,
+    load_calibration,
+    wrap_with_intrinsics,
+)
 from whiteboard.camera import CameraConfig, OpenCVCamera
 from whiteboard.hand_tracking import HandTracker
 from whiteboard.mapping import BoardMapper, PointerTracker
@@ -92,6 +97,13 @@ def main(argv=None) -> int:
 
     source = int(args.camera) if args.camera.isdigit() else args.camera
     camera = OpenCVCamera(CameraConfig(source=source, width=args.width, height=args.height))
+    intr = None
+    if calib.lens != "none":  # same correction as during the calibration
+        camera, intr = wrap_with_intrinsics(camera, DEFAULT_INTRINSICS_PATH)
+    if lens_id(intr) != calib.lens:
+        print("The lens correction changed since the calibration: calibrate again.")
+        camera.release()
+        return 2
     tracker_hand = HandTracker()
     board = calib.board
     pointer = PointerTracker(BoardMapper(calib), board)

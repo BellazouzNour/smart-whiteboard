@@ -14,6 +14,7 @@ Predefined OpenCV functions used here (justified in the report):
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -40,6 +41,15 @@ class Intrinsics:
     image_size: tuple[int, int]  # (width, height) used for the calibration
     rms_px: float  # RMS reprojection error of the pattern corners, in pixels
     views: int = 0
+
+
+def lens_id(intr: Intrinsics | None) -> str:
+    """Fingerprint of a lens correction: "none" without one, else a short hash of K,
+    the distortion and the image size. Stored with the board calibration."""
+    if intr is None:
+        return "none"
+    data = [intr.camera_matrix.tolist(), intr.dist_coeffs.tolist(), list(intr.image_size)]
+    return hashlib.sha1(json.dumps(data).encode()).hexdigest()[:12]
 
 
 def find_chessboard(
