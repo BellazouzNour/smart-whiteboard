@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from whiteboard.app import AppConfig, CalibrationFiles, DemoSetupError
-from whiteboard.app.demo_sources import load_demo_calibration
+from whiteboard.app.demo_sources import build_demo_pointer, load_demo_calibration
 from whiteboard.calibration import build_calibration, save_calibration
 from whiteboard.common.types import BoardSpec
 from whiteboard.projector_calibration import (
@@ -115,3 +115,8 @@ def test_board_calibrated_with_another_lens_correction_is_refused(files, accepte
     )
     with pytest.raises(DemoSetupError, match="lens"):
         load_demo_calibration(config_for(*files))
+
+def test_mirrored_camera_is_refused(files):
+    config = replace(config_for(*files), camera={"mirror": True})
+    with pytest.raises(DemoSetupError, match="mirror"):
+        build_demo_pointer(config)

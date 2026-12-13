@@ -63,7 +63,11 @@ class ClickGenerator:
    a new press (safety, so the remote can never stay blocked).
 2. **Bounce**: two key-downs of the same button closer than `debounce_s` give one click.
 3. **No pointer yet**: if the hand was never seen (`board_xy` is `None`), there is no click.
-The click position is `pointer.board_xy`, which keeps the last known position when the hand is lost.
+4. **Hand lost**: `pointer.board_xy` keeps the last known position, but it is only used if the hand was seen
+   less than `MAX_POINTER_AGE_S` (0.6 s) ago. It covers a finger that hides the hand while pressing the
+   button; a press long after the hand left the camera view does nothing (the pointer ring is hidden then).
+   `app` calls `ClickGenerator.observe(pointer)` once per loop iteration to keep this time up to date.
+The click position is `pointer.board_xy`.
 
 
 

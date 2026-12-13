@@ -135,6 +135,11 @@ def build_demo_pointer(
         raise DemoSetupError(
             f"bad 'camera' or 'hand_tracker' section in the configuration: {exc}"
         ) from exc
+    if camera_config.mirror:  # the calibration is made on the NON flipped image
+        raise DemoSetupError(
+            "camera.mirror must be false: the calibration and the mapping use the image as the "
+            "camera delivers it (check config/local.yaml)"
+        )
     try:
         camera = OpenCVCamera(camera_config)
     except RuntimeError as exc:

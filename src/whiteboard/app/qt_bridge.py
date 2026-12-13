@@ -142,6 +142,7 @@ class QtBridge(QObject):
                 self._send(QEvent.Type.MouseMove, local, Qt.MouseButton.NoButton)
         else:
             overlay.hide()
+        self.clicks.observe(pointer)
         events = self.input.poll()
         if isinstance(self.input, WindowKeyboardInput):
             events, self._window_keys = self._window_keys, []

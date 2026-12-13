@@ -93,3 +93,24 @@ def test_custom_bindings():
     gen = ClickGenerator(KeyBindings(left_click="a", right_click="b"))
     assert gen.translate(down("n", 10.0), pointer()) is None
     assert gen.translate(down("a", 10.0), pointer()).kind is ClickKind.LEFT
+
+def lost(t, xy=(640.0, 360.0)) -> PointerSample:
+    """Hand lost (after the hold period) but the last position is still stored."""
+    return PointerSample(timestamp=t, visible=False, image_xy=None, board_xy=xy, confidence=0.0)
+
+
+def test_click_just_after_the_hand_is_lost_still_works():
+    gen = ClickGenerator()
+    gen.observe(PointerSample(10.0, True, None, (100.0, 200.0), 1.0))
+    click = gen.translate(down("n", 10.3), lost(10.3, (100.0, 200.0)))
+    assert click is not None and click.board_xy == (100.0, 200.0)
+
+
+def test_click_long_after_the_hand_is_lost_is_ignored():
+    gen = ClickGenerator()
+    gen.observe(PointerSample(10.0, True, None, (100.0, 200.0), 1.0))
+    assert gen.translate(down("n", 12.0), lost(12.0, (100.0, 200.0))) is None
+
+
+def test_click_with_a_hand_never_seen_visible_is_ignored():
+    assert ClickGenerator().translate(down("n", 10.0), lost(10.0)) is None
