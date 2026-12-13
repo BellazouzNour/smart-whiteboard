@@ -4,8 +4,8 @@
 
 | Person | Role | Subsystems | Why this grouping |
 |--------|------|-----------|-------------------|
-| `<Name 1>` | Perception | 01 camera, 02 hand tracking | both work on the camera image, same test data (recordings) |
-| `<Name 2>` | Geometry | 03 calibration, 04 mapping | both are about image->board geometry and pointer stability |
+| `Hamzaoui Yousra` | Perception | 01 camera, 02 hand tracking | both work on the camera image, same test data (recordings) |
+| `Acherouf Kebir Sarah` | Geometry | 03 calibration, 04 mapping | both are about image->board geometry and pointer stability |
 | `Bellazouz Nour el imane` | Interaction + integration | 05 input, 06 drawing, 10 app | clicks and drawing are one interaction chain; owns start-up and dev tools |
 | `Baali Sarah` | Interface + content | 07 display, 08 ui, 09 content | everything the audience sees on the board |
 

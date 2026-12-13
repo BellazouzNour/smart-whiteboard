@@ -21,10 +21,10 @@ Each person owns a group of **related** subsystems. Replace the names below.
 
 | Person | Role | Subsystems |
 |--------|------|-----------|
-| `<Name 1>` | Perception | 01 camera, 02 hand tracking |
-| `<Name 2>` | Geometry | 03 calibration, 04 mapping |
-| `<Name 3>` | Interaction + integration | 05 input, 06 drawing, 10 app |
-| `<Name 4>` | Interface + content | 07 rendering, 08 ui, 09 content |
+| `Hamzaoui Yousra` | Perception | 01 camera, 02 hand tracking |
+| `Acherouf Kebir Sarah` | Geometry | 03 calibration, 04 mapping |
+| `Bellazouz Nour el imane` | Interaction + integration | 05 input, 06 drawing, 10 app |
+| `Baali Sarah` | Interface + content | 07 rendering, 08 ui, 09 content |
 
 Details, dependencies and the day-by-day plan: [docs/TEAM_AND_PLAN.md](docs/TEAM_AND_PLAN.md).
 
@@ -55,7 +55,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 pip install -e .                     # makes `whiteboard` importable (src layout)
 pytest                               # run the tests
-python -m whiteboard                 # start the app (works once subsystem 10 exports main())
+python -m whiteboard                 # start the app
 ```
 
 ## Run modes
@@ -68,6 +68,19 @@ python -m whiteboard                 # start the app (works once subsystem 10 ex
 | Calibration | skipped (identity mapping) | required |
 
 Switch with `mode:` in `config/default.yaml` (or `config/local.yaml`).
+
+## Calibration and demo
+
+```bash
+python demo/calibrate_camera.py --save-pattern   # once: prints data/calibration/chessboard_9x6.png, print it
+python demo/calibrate_camera.py                  # once per camera: lens calibration (SPACE, then c)
+python demo/calibrate_projector.py --projector-x 1920   # board + projector, ENTER = accept, ESC = reject
+python demo/calibrate_projector.py --board-only         # no projector: camera -> board only
+python -m whiteboard --mode demo                         # camera + remote + projector
+python -m whiteboard --mode demo --no-projector --input keyboard   # demo on a laptop
+```
+
+The same steps can be run from the Settings page of the application. Details: [03_calibration.md](docs/subsystems/03_calibration.md).
 
 ## Documentation index
 
