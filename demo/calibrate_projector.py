@@ -8,10 +8,8 @@ No click, no manual choice:
     step 1  projector black      -> finds the 4 corners of the physical board
     step 2  projected chessboard -> camera -> projector mapping
     step 3  projected dots       -> closed-loop validation
-If every step passes it writes
-    data/calibration/projector.json   (camera -> projector, used to pre-warp the interface)
-    data/calibration/board.json       (camera -> board, same file as demo/calibrate_board.py)
-then projects a yellow frame so you can CHECK BY EYE that it fills the physical board ('q' = finish).
+If every step passes, a yellow frame is projected so you can CHECK BY EYE that it fills the board.
+ENTER = accept and write projector.json + board.json    ESC = reject, nothing is written
 If a step fails nothing is written and the message says which step failed.
 
 Before running: the whole board and the whole projection are in the camera view, camera and board do not
@@ -47,6 +45,9 @@ from whiteboard.projector_calibration import (
 )
 
 
+EXIT_REJECTED = 3  # the user refused the yellow frame (2 is used by argparse)
+
+
 def parse_size(text: str) -> tuple[int, int]:
     w, h = text.lower().split("x")
     return int(w), int(h)
@@ -64,6 +65,27 @@ def alignment_interface(spec: BoardSpec) -> np.ndarray:
     cv2.putText(img, "calibration OK? the yellow frame must follow the board edges",
                 (80, spec.height // 2), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
     return img
+
+
+def review_alignment(camera, display, result) -> bool:
+    """Project the yellow frame and let the user judge it. True = accept, False = reject."""
+    frame_img = warp_for_projector(alignment_interface(result.board_spec), result)
+    quad = np.round(result.board_quad_cam).astype(np.int32).reshape(-1, 1, 2)
+    while True:
+        display.show(frame_img)
+        frame = camera.read()
+        if frame is None:
+            return False  # camera lost: nobody could check, so nothing is accepted
+        view = frame.image.copy()
+        cv2.polylines(view, [quad], True, (0, 255, 0), 2)
+        cv2.putText(view, "ENTER = accept and save  |  ESC = reject", (10, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+        cv2.imshow("projector calibration (camera view)", view)
+        key = cv2.waitKey(1) & 0xFF
+        if key in (13, 10):
+            return True
+        if key == 27:
+            return False
 
 
 def click_corners(camera, display, proj_size):
@@ -141,27 +163,20 @@ def main(argv=None) -> int:
 
         res = outcome.result
         board_calib = build_calibration(res.board_quad_cam, board, res.camera_size)   # raises if invalid
-        save_projector_calibration(res, args.out)
-        save_calibration(board_calib, args.board_out)
-        print(f"\nCalibration accepted (attempt {outcome.attempts}).")
-        print(f"  saved: {Path(args.out)}  and  {Path(args.board_out)}")
+        print(f"\nAutomatic checks passed (attempt {outcome.attempts}).")
         for key, value in res.metrics.items():
             print(f"  {key:32s} {value:8.3f}")
         print(f"  {'chessboard fit (projector px)':32s} {res.proj_reproj_error_px:8.3f}")
 
-        print("\nVisual check: the yellow frame must follow the physical board edges. 'q' = finish.")
-        frame_img = warp_for_projector(alignment_interface(res.board_spec), res)
-        while True:
-            display.show(frame_img)
-            frame = camera.read()
-            if frame is None:
-                break
-            view = frame.image.copy()
-            cv2.polylines(view, [np.round(res.board_quad_cam).astype(np.int32).reshape(-1, 1, 2)],
-                          True, (0, 255, 0), 2)
-            cv2.imshow("projector calibration (camera view)", view)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
-                break
+        print("\nVisual check: the yellow frame must follow the physical board edges.")
+        print("Click on the camera window, then ENTER = accept, ESC = reject.")
+        if not review_alignment(camera, display, res):
+            print("Calibration rejected: nothing was saved.")
+            return EXIT_REJECTED
+
+        save_projector_calibration(res, args.out)
+        save_calibration(board_calib, args.board_out)
+        print(f"Saved: {Path(args.out)}  and  {Path(args.board_out)}")
         return 0
     finally:
         camera.release()

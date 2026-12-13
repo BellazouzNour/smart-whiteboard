@@ -66,12 +66,15 @@ class SmartBoardWindow(MainWindow):
         process.setWorkingDirectory(str(REPO_ROOT))
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         process.finished.connect(self._calibration_done)
-        self.set_status("Calibration running... (if the board is not found, click its 4 corners; press q when the frame fits the board)")
+        self.set_status("Calibration running... (if the board is not found, click its 4 corners; then ENTER = accept, ESC = reject)")
         process.start(sys.executable, args)
 
     def _calibration_done(self, code: int, _status) -> None:
         output = bytes(self._calibration.readAll()).decode(errors="replace")
         self._calibration = None
+        if code == 3:  # EXIT_REJECTED of demo/calibrate_projector.py
+            self.set_status("Calibration rejected: nothing saved, start it again")
+            return
         if code != 0:
             self.set_status("Calibration failed")
             QMessageBox.critical(self, "Calibration", output[-1500:])
