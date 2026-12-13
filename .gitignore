@@ -41,4 +41,10 @@ config/local.yaml
 
 # --- Submission archive ---
 *.zip
-lessons/
+
+# --- Local lessons (personal files) ---
+/lessons/
+
+# --- Courses and images imported from the interface ---
+data/courses/
+data/images/

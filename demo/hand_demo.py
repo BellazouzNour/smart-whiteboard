@@ -3,12 +3,13 @@
 Run from the repository root:  python demo/hand_demo.py
 Needs the model file assets/models/hand_landmarker.task.
 """
-from whiteboard.hand_tracking import HandTracker
-from whiteboard.camera import CameraConfig, OpenCVCamera
 import sys
 import time
 
 import cv2
+
+from whiteboard.camera import CameraConfig, OpenCVCamera
+from whiteboard.hand_tracking import HandTracker
 
 sys.path.insert(0, "src")
 

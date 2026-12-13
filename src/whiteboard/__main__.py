@@ -1,8 +1,5 @@
-"""Entry point: `python -m whiteboard`.
-
-Requires subsystem 10: `whiteboard.app` must export `main()`.
-"""
-from whiteboard.app import main
+"""Entry point: `python -m whiteboard` starts the graphical interface."""
+from whiteboard.app.qt_app import main
 
 if __name__ == "__main__":
     main()

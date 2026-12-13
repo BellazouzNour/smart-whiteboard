@@ -45,12 +45,44 @@ def draw_line(image: Image, p0: tuple[float, float], p1: tuple[float, float],
     ys = np.rint(np.linspace(y0, y1, steps)).astype(int)
 
     # Thickness: stamp the line shifted by every offset of a small disk (radius = thickness // 2).
-    # The loop runs over the disk offsets (few), not over the line pixels (many).
+    # All offsets are applied at once with NumPy broadcasting (a Python loop over them is very slow
+    # for thick pens); they are processed in blocks to limit the memory used.
     radius = max(int(thickness) // 2, 0)
-    for oy in range(-radius, radius + 1):
-        for ox in range(-radius, radius + 1):
-            if ox * ox + oy * oy > radius * radius:
-                continue
-            px, py = xs + ox, ys + oy
-            valid = (px >= 0) & (px < width) & (py >= 0) & (py < height)
-            image[py[valid], px[valid]] = color
+    oy, ox = np.mgrid[-radius:radius + 1, -radius:radius + 1]
+    keep = ox * ox + oy * oy <= radius * radius
+    ox, oy = ox[keep], oy[keep]
+    block = max(1, 200_000 // ox.size)                   # line pixels handled per block
+    for start in range(0, steps, block):
+        px = (xs[start:start + block, None] + ox).ravel()
+        py = (ys[start:start + block, None] + oy).ravel()
+        valid = (px >= 0) & (px < width) & (py >= 0) & (py < height)
+        image[py[valid], px[valid]] = color
+
+
+
+def smooth_polyline(pts) -> list[tuple[float, float]]:
+    """Quadratic Bezier through the mid-points: B(t) = (1-t)^2 P0 + 2(1-t)t C + t^2 P2.
+
+    P0 = the previous mid-point, C = the recorded point, P2 = the next mid-point. This is the
+    classic way to turn a jittery list of pointer positions into a smooth curve.
+    """
+    pts = [(float(x), float(y)) for x, y in pts]
+    if len(pts) < 3:
+        return pts
+    out = [pts[0]]
+    cur = np.array(pts[0])
+    for a, b in zip(pts[1:-1], pts[2:]):
+        c, end = np.array(a), (np.array(a) + np.array(b)) / 2
+        n = max(2, int(np.hypot(*(end - cur)) / 2))
+        u = np.linspace(0, 1, n + 1)[1:, None]
+        out.extend(map(tuple, ((1 - u) ** 2 * cur + 2 * (1 - u) * u * c + u * u * end).tolist()))
+        cur = end
+    out.append(pts[-1])
+    return out
+
+
+def ellipse_points(cx: float, cy: float, rx: float, ry: float) -> list[tuple[float, float]]:
+    """Closed polyline (x, y) = (cx + rx cos t, cy + ry sin t), dense enough to look round."""
+    n = max(24, int(np.pi * (rx + ry) / 3))
+    t = np.linspace(0, 2 * np.pi, n + 1)
+    return list(zip((cx + rx * np.cos(t)).tolist(), (cy + ry * np.sin(t)).tolist()))
