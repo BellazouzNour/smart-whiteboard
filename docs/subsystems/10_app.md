@@ -1,104 +1,35 @@
 # Subsystem: Application Core
 
 ## Responsibility
+Configuration, start-up, and the link between camera, remote and interface.
 
-Wire all subsystems together: configuration, application state machine (which screen is active), main loop,
-dev-mode tools (mouse as pointer, keyboard as remote), calibration flow, reset. The only package allowed to import
-the others.
+Owner: **Interaction + integration** | Package: `src/whiteboard/app/` | Entry point: `python -m whiteboard`
 
-Owner: **Interaction + integration** | Package: `src/whiteboard/app/` | Depends on: all | Used by: entry point `python -m whiteboard`
+## Files
+| File | Role |
+|------|------|
+| `config.py` | `AppConfig`, `load_config` (`default.yaml` then `local.yaml`) |
+| `qt_app.py` | main window, calibration from Settings, command line |
+| `qt_bridge.py` | pointer, clicks and projector output |
+| `startup.py` | command line overrides, choice of the key source |
+| `demo_sources.py`, `camera_pointer.py`, `background_pointer.py` | camera -> hand -> mapping, in a thread |
 
-## Interface
-
-```python
-@dataclass(frozen=True)
-class AppConfig:
-    mode: str = "dev"                           # "dev" | "demo"
-    board: BoardSpec = BoardSpec()
-    camera: CameraConfig = CameraConfig()
-    hand_tracker: HandTrackerConfig = HandTrackerConfig()
-    filter: FilterConfig = FilterConfig()
-    bindings: KeyBindings = KeyBindings()
-    render: RenderConfig = RenderConfig()
-
-def load_config(default_path: str = "config/default.yaml",
-                local_path: str = "config/local.yaml") -> AppConfig:
-    """Default file, overridden by local file if it exists."""
-
-class AppState(Enum):
-    CALIBRATION = "calibration"
-    MENU = "menu"
-    DRAWING = "drawing"
-    IMAGE = "image"
-    LESSON = "lesson"
-
-class PointerSource(Protocol):
-    def sample(self) -> PointerSample: ...
-
-class MousePointerSource:                       # dev: pointer = mouse over the window
-    def __init__(self, window_name: str, board: BoardSpec) -> None: ...
-    def sample(self) -> PointerSample: ...
-
-class CameraPointerSource:                      # demo: camera -> hand tracking -> mapping
-    def __init__(self, source: FrameSource, hand_tracker: HandTracker,
-                 pointer_tracker: PointerTracker) -> None: ...
-    def sample(self) -> PointerSample: ...
-
-class Application:
-    def __init__(self, config: AppConfig) -> None: ...
-    def run(self) -> None:                      # loop until quit
-        ...
-    def step(self) -> None:                     # one iteration of the main loop (testable)
-        ...
-    def apply(self, actions: list[str]) -> None:
-        """Interpret UI actions: 'goto:draw', 'pen:red', 'zoom:in', 'menu:home', 'app:reset', ..."""
-
-def main() -> None: ...
-```
-
-## Requirements
-
-- [ ] Application starts from its GUI (no command-line knowledge needed during the demo)
-- [ ] `dev` mode working first (mouse + 2 keys + window): **first deliverable, unblocks the Interface owner**
-- [ ] Switching to `demo` mode is a config change only
-- [ ] Calibration screen reachable from the menu, last calibration reloaded at start
-- [ ] Always-available home and reset actions; no crash when the pointer is lost
-- [ ] Action names documented in one table (shared with `ui`)
+## Options
+`--mode dev|demo`, `--input keyboard|remote`, `--no-projector`, `--windowed`
 
 ## Dev vs demo
+`dev`: the mouse is the pointer, `n` / `p` are the clicks. `demo`: hand pointer, remote, projector.
 
-The only place where the mode is read. At start-up `Application` builds `MousePointerSource` + `WindowKeyboardInput` in `dev`, or `CameraPointerSource` + `GlobalKeyListener` in `demo`. The loop `step()` is the same in both.
+## Main loop
+Every 16 ms: read the latest pointer sample (never blocking), move the pointer overlay, translate key events
+into clicks. Clicks are delivered just after, so that a dialog never freezes the pointer.
 
-## Algorithm
-
-_TODO (owner): describe the calculations step by step, with formulas or short code snippets._
-
-## Predefined functions used (justification)
-
-| Function | Why we use it | Reimplemented ourselves? |
-|----------|---------------|--------------------------|
-| _TODO_   | _TODO_        | _TODO_                   |
-
-## Configuration
-
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| _TODO_    | _TODO_  | _TODO_      |
-
-## Degenerate cases (what actually happens)
-
+## Degenerate cases
 | Case | Result |
 |------|--------|
-| _TODO_ | _TODO_ |
-
-## Performance targets
-
-_TODO: measure first, optimise only if a target is missed._
+| No camera or calibration | error message, mouse pointer stays |
+| Camera stops | status message in Settings |
+| Camera cannot be released | process exits without waiting |
 
 ## Testing
-
-Tests live in `tests/` and run with `pytest`. No hardware needed.
-
-| Function | Planned tests | Status |
-|----------|---------------|--------|
-| _TODO_   | _TODO_        | todo   |
+`tests/app/`.

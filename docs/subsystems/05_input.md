@@ -73,14 +73,15 @@ The click position is `pointer.board_xy`, which keeps the last known position wh
 - [x] Helper script `scripts/identify_remote_keys.py` that prints every key event
 - [x] Global listener usable with the projector window unfocused
 - [x] Debounce and auto-repeat handling (based on the missing key-up, tested with the measured remote timeline)
-- [ ] Switching dev keys -> remote keys is a config change only, no code edit (needs `app` to build `KeyBindings` from the config)
+- [x] Switching dev keys -> remote keys is a config change only, no code edit (needs `app` to build `KeyBindings` from the config)
 
 ## Dev vs demo
 
-Both modes, two implementations of `InputSource`: `WindowKeyboardInput` in `dev` (keys read from the display
-window, fed by `app`) and `GlobalKeyListener` in `demo` (the remote, works without window focus). `app` picks one
-at start-up. `ClickGenerator` is the same in both: `WindowKeyboardInput` sends a key-down then a key-up, exactly like
-the real remote, so no special case is needed.
+In `dev`, the keys `n` / `p` are read by the Qt window: `app/qt_bridge.py` turns them into `RawKeyEvent`s.
+In `demo`, `GlobalKeyListener` reads the remote, even without window focus. `ClickGenerator` is the same in both.
+`qt_bridge` then delivers each `ClickEvent` to the interface as a Qt mouse click at the pointer position
+(with a context-menu event for a right click). The interface has no text field that needs the computer
+keyboard: typing uses the virtual keyboard. `q` closes the application.
 
 
 ## Predefined functions used (justification)
@@ -88,7 +89,6 @@ the real remote, so no special case is needed.
 | Function | Why we use it | Reimplemented ourselves? |
 |----------|---------------|--------------------------|
 | `pynput.keyboard.Listener` | receives the keys of the whole system, even when our window has no focus. It needs OS-level hooks, different on each system | No |
-| `cv2.waitKey` | the only way to read keys from an OpenCV window, and it also refreshes the window | No |
 | `queue.SimpleQueue` | thread-safe hand-over between the pynput thread and the main loop | No |
 
 ## Configuration
