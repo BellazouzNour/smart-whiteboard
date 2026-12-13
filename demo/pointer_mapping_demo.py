@@ -1,7 +1,7 @@
 """Fingertip -> board coordinates, with the team's own mapping package (04).
 
 Run from the repository root, AFTER a calibration exists:
-    python demo/calibrate_board.py                   # camera -> board only, NO projector needed
+    python demo/calibrate_projector.py --board-only    # camera -> board only, NO projector needed
     python demo/pointer_mapping_demo.py              # test on the laptop screen
 
     python demo/calibrate_projector.py --projector-x 1920     # with the projector (writes board.json too)
@@ -66,7 +66,7 @@ def main(argv=None) -> int:
     try:
         calib = load_calibration(args.calibration)
     except FileNotFoundError:
-        print(f"No calibration at {args.calibration}. Run demo/calibrate_board.py (or calibrate_projector.py).")
+        print(f"No calibration at {args.calibration}. Run demo/calibrate_projector.py (add --board-only without a projector).")
         return 2
     except (ValueError, KeyError) as exc:
         print(f"Calibration unusable: {exc}. Calibrate again.")

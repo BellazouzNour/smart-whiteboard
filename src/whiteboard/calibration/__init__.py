@@ -1,17 +1,10 @@
-"""Automatic board calibration and homography utilities."""
+"""Camera -> board calibration: homography, lens correction, persistence."""
 
 from .calibration import (
     CalibrationResult,
-    CalibrationSession,
     build_calibration,
     load_calibration,
     save_calibration,
-)
-from .detection import (
-    BoardDetection,
-    BoardDetectionConfig,
-    BoardNotFoundError,
-    detect_board,
 )
 from .geometry import (
     apply_homography,
@@ -35,15 +28,10 @@ from .intrinsics import (
 )
 
 __all__ = [
-    "BoardDetection",
-    "BoardDetectionConfig",
-    "BoardNotFoundError",
     "CalibrationResult",
-    "CalibrationSession",
     "apply_homography",
     "board_corners",
     "build_calibration",
-    "detect_board",
     "estimate_homography",
     "load_calibration",
     "reprojection_error",

@@ -3,6 +3,7 @@
 Run from the repository root:
     python demo/calibrate_projector.py --projector-x 1920     # projector = screen to the right
     python demo/calibrate_projector.py --windowed             # try on one screen, no full screen
+    python demo/calibrate_projector.py --board-only           # NO projector: camera -> board only (board.json)
 
 No click, no manual choice:
     step 1  projector black      -> finds the 4 corners of the physical board
@@ -44,6 +45,7 @@ from whiteboard.projector_calibration import (
     save_projector_calibration,
     warp_for_projector,
 )
+from whiteboard.projector_calibration.core import StableQuad, find_board_quad
 
 
 EXIT_REJECTED = 3  # the user refused the yellow frame (2 is used by argparse)
@@ -101,6 +103,59 @@ def click_corners(camera, display, proj_size):
     return pick_board_corners(frame.image)
 
 
+def board_only_calibration(camera, board: BoardSpec, intr, args) -> int:
+    """camera -> board only (no projector): same detection, same lens handling, same file."""
+    if args.manual_corners:
+        for _ in range(10):  # let the camera exposure settle
+            frame = camera.read()
+        quad = pick_board_corners(frame.image) if frame is not None else None
+    else:
+        stable, quad = StableQuad(15, 3.0), None
+        for _ in range(300):
+            frame = camera.read()
+            if frame is None:
+                break
+            found = find_board_quad(frame.image)
+            view = frame.image.copy()
+            if found is not None:
+                cv2.polylines(view, [np.round(found).astype(np.int32).reshape(-1, 1, 2)], True, (0, 255, 0), 2)
+            cv2.putText(view, "looking for the board (Q = quit)", (10, 30),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
+            cv2.imshow("board calibration (camera view)", view)
+            if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
+                break
+            quad = stable.push(found)
+            if quad is not None:
+                break
+    if quad is None:
+        print("No stable board found (or cancelled): nothing was saved.")
+        print("Try --manual-corners to click the 4 corners.")
+        return 1
+    size = (frame.image.shape[1], frame.image.shape[0])
+    calib = build_calibration(quad, board, size, lens=lens_id(intr))  # raises if invalid
+    print(f"Board found. Mean validation error: {calib.reprojection_error:.4f} board units.")
+    print("Visual check: the green quadrilateral must follow the board edges. ENTER = accept, ESC = reject.")
+    shape = np.round(calib.image_corners).astype(np.int32).reshape(-1, 1, 2)
+    while True:
+        frame = camera.read()
+        if frame is None:
+            return 1
+        view = frame.image.copy()
+        cv2.polylines(view, [shape], True, (0, 255, 0), 2)
+        cv2.putText(view, "ENTER = accept and save  |  ESC = reject", (10, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+        cv2.imshow("board calibration (camera view)", view)
+        key = cv2.waitKey(1) & 0xFF
+        if key in (13, 10):
+            break
+        if key == 27:
+            print("Calibration rejected: nothing was saved.")
+            return EXIT_REJECTED
+    save_calibration(calib, args.board_out)
+    print(f"Saved: {Path(args.board_out)}  (run the app with --no-projector)")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--camera", default="0", help="webcam index (default 0)")
@@ -114,6 +169,7 @@ def main(argv=None) -> int:
     ap.add_argument("--windowed", action="store_true", help="do not use full screen (tests)")
     ap.add_argument("--manual-corners", action="store_true", help="click the 4 board corners instead of detecting them")
     ap.add_argument("--no-manual-fallback", action="store_true", help="do not offer the corner clicks when detection fails")
+    ap.add_argument("--board-only", action="store_true", help="no projector: only camera -> board (writes board.json)")
     ap.add_argument("--wall", action="store_true", help="wall mode: the work area is the whole projected image")
     ap.add_argument("--intrinsics", default=DEFAULT_INTRINSICS_PATH, help="lens calibration file (if it exists)")
     ap.add_argument("--no-intrinsics", action="store_true", help="ignore the lens calibration")
@@ -135,6 +191,12 @@ def main(argv=None) -> int:
             print(f"unusable lens calibration: {exc}\nRun demo/calibrate_camera.py again (or use --no-intrinsics).")
             return 1
         print("lens correction: " + (f"ON (RMS {intr.rms_px:.2f} px)" if intr else "OFF (no camera.json)"))
+    if args.board_only:
+        try:
+            return board_only_calibration(camera, board, intr, args)
+        finally:
+            camera.release()
+            cv2.destroyAllWindows()
     display = ProjectorWindow(proj_size, (args.projector_x, args.projector_y), fullscreen=not args.windowed)
 
     def preview(image, text):

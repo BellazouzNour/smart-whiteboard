@@ -29,13 +29,8 @@ def reprojection_error(H: FloatArray, src_pts: FloatArray, dst_pts: FloatArray) 
 def board_corners(board: BoardSpec) -> FloatArray:
     """(4, 2): TL, TR, BR, BL in board units."""
 
-class CalibrationSession:
-    def __init__(self, board: BoardSpec) -> None: ...
-    def add_corner(self, image_xy: tuple[float, float]) -> None: ...
-    def undo_corner(self) -> None: ...
-    @property
-    def is_complete(self) -> bool: ...
-    def compute(self) -> CalibrationResult: ...
+def build_calibration(image_corners, board, image_size=None, confidence=1.0, lens="none") -> CalibrationResult:
+    """Validate the 4 corners (TL, TR, BR, BL) and build the homography."""
 
 def save_calibration(result: CalibrationResult, path: str) -> None: ...
 def load_calibration(path: str) -> CalibrationResult: ...
@@ -49,6 +44,13 @@ def load_calibration(path: str) -> CalibrationResult: ...
 - [ ] Save and reload calibration so the demo does not start from scratch
 - [ ] Clear error on degenerate input (collinear corners, wrong order)
 - [ ] Explain the coordinate systems and the mapping in the report
+
+## One calibration chain
+
+There is a single way to produce `board.json`: `demo/calibrate_projector.py`
+(`--board-only` when no projector is available). Order: `calibrate_camera.py` (once per lens) ->
+`calibrate_projector.py`. The detector is `find_board_quad` (`projector_calibration/core.py`);
+the lens fingerprint (`lens_id`) is stored in `board.json` and checked at start-up.
 
 ## Dev vs demo
 
