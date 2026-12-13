@@ -49,7 +49,7 @@ class CalibrationFiles:
 
 @dataclass(frozen=True)
 class AppConfig:
-    """Everything the application needs to start. ``mode`` is read in ONE place (``application.py``)."""
+    """Everything the application needs to start. ``mode`` is read in ONE place (``qt_app.py``)."""
 
     mode: str = "dev"  # "dev" = mouse + keyboard | "demo" = camera + remote
     board: BoardSpec = field(default_factory=BoardSpec)

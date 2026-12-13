@@ -53,28 +53,25 @@ single source of truth** (do not copy it here). Changing it requires the team's 
 | 03 | `calibration` | estimate and validate the image->board homography | common | Geometry |
 | 04 | `mapping` | apply the homography, smooth the pointer, produce `PointerSample` | 03, common | Geometry |
 | 05 | `input` | read remote/keyboard events, turn them into `ClickEvent` | common | Interaction |
-| 06 | `drawing` | canvas, pens, strokes | common | Interaction |
-| 07 | `rendering` | compose the scene, display window / projector | common | Interface |
-| 08 | `ui` | menus, submenus, hit-testing, actions | common | Interface |
-| 09 | `content` | image viewer + zoom, lesson pages, draggable objects | common | Interface |
+| 06 | `drawing` | canvas, pens, strokes, objects | common | Interaction |
+| 07 | display (`common/resize`) | zoom, resampling, projected output | common | Interface |
+| 08 | `ui` | Qt interface | common, 03 (homography functions), 06 | Interface |
+| 09 | content (`ui/desktop_app`) | images and PDF courses | common, 06 | Interface |
 | 10 | `app` | state machine, main loop, dev tools, config | all | Interaction |
 
 Dependency rules:
-- Subsystems 01 to 09 depend **only on `common`** (plus 03 for 04). They never import each other.
+- Subsystems 01 to 09 depend **only on `common`**, except: 04 uses 03, and the interface (08, 09) uses 06 and the matrix functions of 03.
 - Only `app` (10) wires subsystems together. This is what lets four people work in parallel.
 - Data flows through the shared types of section 4, never through private attributes.
 
 ## 6. One iteration of the main loop (`app`)
 
 ```
-frame      = camera.read()
-hand       = hand_tracker.track(frame.image, frame.timestamp)
-pointer    = pointer_tracker.update(hand, frame.timestamp)     # PointerSample, board units
+pointer = pointer_source.sample()                 # latest hand position, never blocks
 for key in input_source.poll():
-    click = click_generator.translate(key, pointer)         # ClickEvent | None
-    if click: actions = ui.handle_click(click) ; app.apply(actions)
-scene      = app.current_scene(pointer)                     # menu / drawing / image / lesson
-renderer.show(renderer.compose(scene, pointer))
+    click = click_generator.translate(key, pointer)
+    if click: deliver it to the interface as a mouse click
+Qt repaints the interface; in demo mode it is pre-warped and sent to the projector
 ```
 
 ## 7. Run modes
@@ -84,7 +81,7 @@ renderer.show(renderer.compose(scene, pointer))
 | Frame source | none or recorded video | webcam |
 | Pointer source | mouse position over the window | hand tracking + calibration |
 | Click source | keyboard (2 keys) via window events | remote via global key listener |
-| Output | normal window | fullscreen on projector |
+| Output | full screen (--windowed to disable) | fullscreen on projector |
 
 The pointer source and click source are swapped behind two small interfaces (`PointerSource`, `InputSource`),
 so the rest of the app does not know which mode runs.

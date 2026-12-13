@@ -30,8 +30,6 @@ input:
 
 
 render:
-  window_name: Smart Whiteboard
-  fullscreen: false
   monitor_index: 0        # projector monitor in demo mode
 
 
