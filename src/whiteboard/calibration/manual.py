@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 
 from whiteboard.common.types import FloatArray
 
-from .detection import order_corners
+from .geometry import order_corners
 
 WINDOW = "manual corners"
 HELP = "click the 4 corners (any order)  |  u: undo  r: reset  Enter: accept  Esc: cancel"
@@ -28,7 +28,10 @@ def order_clicked_corners(points: FloatArray) -> FloatArray:
     pts = np.asarray(points, dtype=np.float64).reshape(-1, 2)
     if len(pts) != 4:
         raise ValueError(f"need exactly 4 corners, got {len(pts)}")
-    return order_corners(pts)  # raises ValueError when degenerate
+    quad = order_corners(pts)
+    if quad is None:
+        raise ValueError("Degenerate corners (aligned or identical points)")
+    return quad
 
 
 def pick_board_corners(

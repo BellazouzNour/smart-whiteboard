@@ -103,3 +103,21 @@ def board_corners(board: BoardSpec) -> FloatArray:
         ],
         dtype=np.float64,
     )
+
+
+def order_corners(pts: FloatArray) -> FloatArray | None:
+    """Order 4 points as top-left, top-right, bottom-right, bottom-left.
+
+    top-left: smallest x+y      bottom-right: largest x+y
+    top-right: smallest y-x     bottom-left: largest y-x
+    Returns None if two roles pick the same point (degenerate quad).
+    """
+    pts = np.asarray(pts, dtype=np.float64).reshape(-1, 2)
+    if len(pts) != 4:
+        return None
+    s = pts.sum(axis=1)
+    d = pts[:, 1] - pts[:, 0]
+    idx = [int(np.argmin(s)), int(np.argmin(d)), int(np.argmax(s)), int(np.argmax(d))]
+    if len(set(idx)) != 4:
+        return None
+    return pts[idx]
