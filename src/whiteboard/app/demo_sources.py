@@ -87,6 +87,16 @@ def load_demo_calibration(
             f"was calibrated at {projector.projector_size[0]}x{projector.projector_size[1]}: "
             f"{RECALIBRATE} --projector-size {config.board.width}x{config.board.height}"
         )
+    intrinsics = _resolve(files.intrinsics_file) if files.intrinsics_file else None
+    if (
+        intrinsics is not None
+        and intrinsics.exists()
+        and intrinsics.stat().st_mtime > board_path.stat().st_mtime
+    ):
+        raise DemoSetupError(
+            "the lens calibration is newer than the board calibration (frames are not "
+            f"straightened the same way): {RECALIBRATE}"
+        )
     moved = np.abs(projector.board_quad_cam - calibration.image_corners).max()
     if moved > CORNER_TOLERANCE_PX:
         raise DemoSetupError(
@@ -123,7 +133,18 @@ def build_demo_pointer(
     except FileNotFoundError as exc:
         camera.release()
         raise DemoSetupError(str(exc)) from exc
+    if config.calibration.intrinsics_file:  # straighten every frame (lens distortion)
+        from whiteboard.calibration import IntrinsicsError, wrap_with_intrinsics
 
+        try:
+            camera, _ = wrap_with_intrinsics(
+                camera, _resolve(config.calibration.intrinsics_file)
+            )
+        except IntrinsicsError as exc:
+            camera.release()
+            raise DemoSetupError(
+                f"unusable lens calibration ({exc}): run: python demo/calibrate_camera.py"
+            ) from exc
     tracker = PointerTracker(BoardMapper(calibration), calibration.board, config.tracker)
     camera_pointer = CameraPointerSource(
         camera, detector, tracker, calibration.image_size

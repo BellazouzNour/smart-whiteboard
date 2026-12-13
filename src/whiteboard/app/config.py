@@ -46,6 +46,9 @@ class CalibrationFiles:
         "data/calibration/projector.json"  # pre-warp; None = no pre-warp
     )
     wall_mode: bool = False  # True: the work area is the whole projection (no board detection)
+    intrinsics_file: str | None = (
+        "data/calibration/camera.json"  # lens calibration (chessboard); None or missing = no correction
+    )
 
 
 @dataclass(frozen=True)

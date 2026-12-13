@@ -30,6 +30,9 @@ from whiteboard.calibration import (
     build_calibration,
     pick_board_corners,
     save_calibration,
+    DEFAULT_INTRINSICS_PATH,
+    IntrinsicsError,
+    wrap_with_intrinsics,
 )
 from whiteboard.camera import CameraConfig, OpenCVCamera
 from whiteboard.common.types import BoardSpec
@@ -89,6 +92,8 @@ def main(argv=None) -> int:
     ap.add_argument("--manual-corners", action="store_true", help="click the 4 board corners instead of detecting them")
     ap.add_argument("--no-manual-fallback", action="store_true", help="do not offer the corner clicks when detection fails")
     ap.add_argument("--wall", action="store_true", help="wall mode: the work area is the whole projected image")
+    ap.add_argument("--intrinsics", default=DEFAULT_INTRINSICS_PATH, help="lens calibration file (if it exists)")
+    ap.add_argument("--no-intrinsics", action="store_true", help="ignore the lens calibration")
     ap.add_argument("--out", default=DEFAULT_CALIBRATION_PATH)
     ap.add_argument("--board-out", default="data/calibration/board.json")
     args = ap.parse_args(argv)
@@ -98,6 +103,14 @@ def main(argv=None) -> int:
     board = BoardSpec(args.board_width, args.board_height)
     source = int(args.camera) if args.camera.isdigit() else args.camera
     camera = OpenCVCamera(CameraConfig(source=source, width=args.width, height=args.height))
+    if not args.no_intrinsics:
+        try:
+            camera, intr = wrap_with_intrinsics(camera, args.intrinsics)
+        except IntrinsicsError as exc:
+            camera.release()
+            print(f"unusable lens calibration: {exc}\nRun demo/calibrate_camera.py again (or use --no-intrinsics).")
+            return 1
+        print("lens correction: " + (f"ON (RMS {intr.rms_px:.2f} px)" if intr else "OFF (no camera.json)"))
     display = ProjectorWindow(proj_size, (args.projector_x, args.projector_y), fullscreen=not args.windowed)
 
     def preview(image, text):

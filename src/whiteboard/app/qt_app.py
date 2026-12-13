@@ -58,6 +58,10 @@ class SmartBoardWindow(MainWindow):
             args.append("--windowed")
         if config.calibration.wall_mode:
             args.append("--wall")
+        if config.calibration.intrinsics_file is None:
+            args.append("--no-intrinsics")
+        else:
+            args += ["--intrinsics", config.calibration.intrinsics_file]
         process = self._calibration = QProcess(self)
         process.setWorkingDirectory(str(REPO_ROOT))
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
