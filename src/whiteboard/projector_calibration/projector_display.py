@@ -37,7 +37,11 @@ class ProjectorWindow:
         name: str = "projector",
     ) -> None:
         self.size, self.name = size, name
-        cv2.namedWindow(name, cv2.WINDOW_NORMAL)
+        # FREERATIO: the window may take ANY aspect ratio, so the 1280x720 image we send is
+        # stretched to the real projector screen (4:3, 16:10...) exactly like the Qt
+        # application stretches the interface.
+        cv2.namedWindow(name, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO)
+        cv2.setWindowProperty(name, cv2.WND_PROP_ASPECT_RATIO, cv2.WINDOW_FREERATIO)
         cv2.moveWindow(name, int(origin[0]), int(origin[1]))  # move BEFORE full screen
         if fullscreen:
             cv2.setWindowProperty(name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
