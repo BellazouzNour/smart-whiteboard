@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -54,10 +55,13 @@ from whiteboard.calibration.geometry import (
 )
 from whiteboard.calibration.geometry import estimate_homography as _estimate_homography
 from whiteboard.common.types import BoardSpec, FloatArray
+from whiteboard.common.resize import resize
+from whiteboard.common.warp import WarpMap
 
 log = logging.getLogger(__name__)
 
 DEFAULT_CALIBRATION_PATH = "data/calibration/projector.json"
+WARP_BACKEND = os.environ.get("WHITEBOARD_WARP", "numpy")  # "numpy" | "opencv"
 
 
 class CalibrationError(ValueError):
@@ -619,23 +623,46 @@ def validate_mapping(result: CalibrationResult) -> dict[str, float]:
     }
 
 
+_WARP_CACHE: dict[int, tuple[CalibrationResult, WarpMap]] = {}
+
+
+def _cached_warp_map(result: CalibrationResult) -> WarpMap:
+    """The warp tables depend only on the calibration: build them once, reuse every frame."""
+    hit = _WARP_CACHE.get(id(result))
+    if hit is None or hit[0] is not result:  # `is`: an id can be reused by another object
+        if len(_WARP_CACHE) >= 4:
+            _WARP_CACHE.clear()
+        spec = result.board_spec
+        warp = WarpMap(result.H_board_to_proj, (spec.width, spec.height), result.projector_size)
+        hit = _WARP_CACHE[id(result)] = (result, warp)
+    return hit[1]
+
+
 def warp_for_projector(
-    interface_bgr: np.ndarray, result: CalibrationResult
+    interface_bgr: np.ndarray, result: CalibrationResult, backend: str | None = None
 ) -> np.ndarray:
     """Pre-warp the interface so that, once projected, it fills the board exactly.
 
     Everything outside the board stays BLACK (= no light on the wall).
+    backend : "numpy" (our own resampling, default) or "opencv" (cv2.warpPerspective,
+              about 3x faster). Default can be changed with the WHITEBOARD_WARP
+              environment variable, which is the emergency exit if a PC is too slow.
     """
+    backend = backend or WARP_BACKEND
     spec = result.board_spec
     if interface_bgr.shape[1] != spec.width or interface_bgr.shape[0] != spec.height:
-        interface_bgr = cv2.resize(interface_bgr, (spec.width, spec.height))
-    return cv2.warpPerspective(
-        interface_bgr,
-        result.H_board_to_proj,
-        result.projector_size,
-        flags=cv2.INTER_LINEAR,
-        borderValue=(0, 0, 0),
-    )
+        interface_bgr = resize(interface_bgr, (spec.width, spec.height))  # our own resize
+    if backend == "opencv":
+        return cv2.warpPerspective(
+            interface_bgr,
+            result.H_board_to_proj,
+            result.projector_size,
+            flags=cv2.INTER_LINEAR,
+            borderValue=(0, 0, 0),
+        )
+    if backend != "numpy":
+        raise ValueError(f"backend must be 'numpy' or 'opencv', got {backend!r}")
+    return _cached_warp_map(result).apply(interface_bgr)
 
 
 @dataclass(frozen=True)

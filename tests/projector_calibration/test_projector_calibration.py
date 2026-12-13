@@ -303,3 +303,22 @@ def test_wall_mode_works_when_projector_is_smaller_than_the_board():
     assert not run(SimulatedRig(proj_quad=small)).ok  # normal mode refuses
     out = run(SimulatedRig(proj_quad=small), replace(FAST, wall_mode=True))
     assert out.ok, out.message
+
+
+# ------------------------------------------------------------------ own warp vs OpenCV
+def test_numpy_warp_matches_opencv():
+    res = run(SimulatedRig()).result
+    rng = np.random.default_rng(0)
+    ui = cv2.GaussianBlur(rng.integers(0, 255, (720, 1280, 3), dtype=np.uint8), (0, 0), 2)
+    ours = warp_for_projector(ui, res, backend="numpy")
+    ref = warp_for_projector(ui, res, backend="opencv")
+    inner = cv2.erode((ref.sum(axis=2) > 0).astype(np.uint8), np.ones((5, 5))) > 0
+    diff = np.abs(ours.astype(int) - ref.astype(int))[inner]
+    assert diff.max() <= 2  # same maths, only rounding differs
+    assert ours[~(cv2.dilate((ref.sum(axis=2) > 0).astype(np.uint8), np.ones((5, 5))) > 0)].max() == 0
+
+
+def test_unknown_warp_backend_is_refused():
+    res = run(SimulatedRig()).result
+    with pytest.raises(ValueError):
+        warp_for_projector(np.zeros((720, 1280, 3), np.uint8), res, backend="gpu")
