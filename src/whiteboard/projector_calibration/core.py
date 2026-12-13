@@ -56,7 +56,6 @@ from whiteboard.calibration.geometry import (
 )
 from whiteboard.calibration.geometry import estimate_homography as _estimate_homography
 from whiteboard.common.types import BoardSpec, FloatArray
-from whiteboard.common.resize import resize
 from whiteboard.common.warp import WarpMap
 
 log = logging.getLogger(__name__)
@@ -607,18 +606,27 @@ def validate_mapping(result: CalibrationResult) -> dict[str, float]:
     }
 
 
-_WARP_CACHE: dict[int, tuple[CalibrationResult, WarpMap]] = {}
+_WARP_CACHE: dict[tuple[int, tuple[int, int]], tuple[CalibrationResult, WarpMap]] = {}
 
 
-def _cached_warp_map(result: CalibrationResult) -> WarpMap:
-    """The warp tables depend only on the calibration: build them once, reuse every frame."""
-    hit = _WARP_CACHE.get(id(result))
+def _cached_warp_map(result: CalibrationResult, src_size: tuple[int, int]) -> WarpMap:
+    """The warp tables depend only on the calibration and the interface size: build once, reuse.
+
+    The interface may be bigger or smaller than the board (it is the Qt window, e.g. 1920x1080).
+    Instead of resizing it first (a second pass over every pixel), the scaling "interface pixel ->
+    board pixel" is folded into the homography, so ONE bilinear pass goes from the interface to the
+    projector. Corners map to corners: (0, 0) -> (0, 0) and (sw-1, sh-1) -> (W-1, H-1).
+    """
+    key = (id(result), src_size)
+    hit = _WARP_CACHE.get(key)
     if hit is None or hit[0] is not result:  # `is`: an id can be reused by another object
         if len(_WARP_CACHE) >= 4:
             _WARP_CACHE.clear()
         spec = result.board_spec
-        warp = WarpMap(result.H_board_to_proj, (spec.width, spec.height), result.projector_size)
-        hit = _WARP_CACHE[id(result)] = (result, warp)
+        sw, sh = src_size
+        scale = np.diag([(spec.width - 1) / max(sw - 1, 1), (spec.height - 1) / max(sh - 1, 1), 1.0])
+        warp = WarpMap(result.H_board_to_proj @ scale, src_size, result.projector_size)
+        hit = _WARP_CACHE[key] = (result, warp)
     return hit[1]
 
 
@@ -627,16 +635,17 @@ def warp_for_projector(
 ) -> np.ndarray:
     """Pre-warp the interface so that, once projected, it fills the board exactly.
 
-    Everything outside the board stays BLACK (= no light on the wall).
+    Everything outside the board stays BLACK (= no light on the wall). The interface can have any
+    size: it is stretched to the board (same as the Qt interface, which fills the board).
     backend : "numpy" (our own resampling, default) or "opencv" (cv2.warpPerspective,
               about 3x faster). Default can be changed with the WHITEBOARD_WARP
               environment variable, which is the emergency exit if a PC is too slow.
     """
     backend = backend or WARP_BACKEND
     spec = result.board_spec
-    if interface_bgr.shape[1] != spec.width or interface_bgr.shape[0] != spec.height:
-        interface_bgr = resize(interface_bgr, (spec.width, spec.height))  # our own resize
     if backend == "opencv":
+        if interface_bgr.shape[1] != spec.width or interface_bgr.shape[0] != spec.height:
+            interface_bgr = cv2.resize(interface_bgr, (spec.width, spec.height))
         return cv2.warpPerspective(
             interface_bgr,
             result.H_board_to_proj,
@@ -646,7 +655,8 @@ def warp_for_projector(
         )
     if backend != "numpy":
         raise ValueError(f"backend must be 'numpy' or 'opencv', got {backend!r}")
-    return _cached_warp_map(result).apply(interface_bgr)
+    h, w = interface_bgr.shape[:2]
+    return _cached_warp_map(result, (w, h)).apply(interface_bgr)
 
 
 @dataclass(frozen=True)

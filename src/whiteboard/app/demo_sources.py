@@ -158,6 +158,7 @@ def build_demo_pointer(
             )
         except IntrinsicsError as exc:
             camera.release()
+            detector.close()
             raise DemoSetupError(
                 f"unusable lens calibration ({exc}): run: python demo/calibrate_camera.py"
             ) from exc
