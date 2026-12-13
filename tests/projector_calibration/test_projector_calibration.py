@@ -132,7 +132,7 @@ def test_full_automatic_calibration_on_simulated_rig():
     print("metrics:", {k: round(v, 3) for k, v in res.metrics.items()})
     # camera -> board mapping vs ground truth
     board_pts = np.array(
-        [[0, 0], [1280, 0], [640, 360], [200, 600], [1000, 100]], float
+        [[0, 0], [1279, 0], [640, 360], [200, 600], [1000, 100]], float
     )
     cam_pts = rig.board_to_cam(board_pts)
     err = np.linalg.norm(

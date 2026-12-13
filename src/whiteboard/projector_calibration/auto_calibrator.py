@@ -284,13 +284,19 @@ class AutoCalibrator:
     # ------------------------------------------------------------------- driving
     def run_once(self) -> AutoCalibrationOutcome:
         """One full attempt. Never raises for an expected failure."""
+        step = CalibrationStep.BOARD  # step being executed, to report it if a ValueError escapes
         try:
             quad = self._step_board()
+            step = CalibrationStep.PROJECTION
             result = self._step_projection(quad)
+            step = CalibrationStep.VALIDATION
             result = self._step_validation(result)
         except _StepFailed as exc:
             log.warning("calibration failed at %s: %s", exc.step.value, exc.message)
             return AutoCalibrationOutcome(False, None, exc.step, exc.message)
+        except ValueError as exc:  # numerical problem (point at infinity, degenerate data)
+            log.warning("calibration failed at %s: %s", step.value, exc)
+            return AutoCalibrationOutcome(False, None, step, f"numerical error: {exc}")
         finally:
             self.display.show(self._black)
         return AutoCalibrationOutcome(True, result, None, "calibration accepted")

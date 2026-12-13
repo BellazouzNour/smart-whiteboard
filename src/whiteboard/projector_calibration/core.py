@@ -48,6 +48,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from whiteboard.calibration.geometry import (
+    apply_homography,
+    board_corners,
+)
+from whiteboard.calibration.geometry import estimate_homography as _estimate_homography
 from whiteboard.common.types import BoardSpec, FloatArray
 
 log = logging.getLogger(__name__)
@@ -68,79 +73,17 @@ def to_homogeneous(points: FloatArray) -> FloatArray:
     return np.hstack([pts, np.ones((len(pts), 1))])
 
 
-def apply_homography(H: FloatArray, points: FloatArray) -> FloatArray:
-    """Apply a 3x3 matrix to (N, 2) points. Returns (N, 2).
-
-    p~ = H q gives (a, b, c); the pixel is (a/c, b/c): this division is the
-    "perspective division" of the course.
-    """
-    p = to_homogeneous(points) @ np.asarray(H, dtype=float).T
-    c = p[:, 2:3]
-    c = np.where(np.abs(c) < 1e-12, 1e-12, c)  # avoid a division by zero
-    return p[:, :2] / c
-
-
-def _normalizing_transform(pts: FloatArray) -> FloatArray:
-    """3x3 matrix T that moves the centroid of the points to the origin and scales
-    them so that their mean distance to the origin is sqrt(2) (Hartley normalization).
-
-    Why: raw pixel coordinates are ~1000 while the constant 1 of the homogeneous
-    coordinate is ~1, so the linear system below is badly conditioned. Working on
-    centered and scaled points makes all its columns the same order of magnitude.
-    """
-    centroid = pts.mean(axis=0)
-    mean_dist = np.linalg.norm(pts - centroid, axis=1).mean()
-    s = np.sqrt(2.0) / mean_dist if mean_dist > 1e-12 else 1.0
-    return np.array(
-        [[s, 0.0, -s * centroid[0]], [0.0, s, -s * centroid[1]], [0.0, 0.0, 1.0]]
-    )
-
-
 def estimate_homography(src: FloatArray, dst: FloatArray) -> FloatArray:
-    """Homography H with dst ~ H src from N >= 4 point pairs (linear system).
+    """Homography dst ~ H src (N >= 4 pairs), computed by whiteboard.calibration.geometry.
 
-    We fix H[2,2] = 1 (H is only defined up to a scale). For a pair (x, y) -> (u, v):
-        u = (h1 x + h2 y + h3) / (h7 x + h8 y + 1)
-        v = (h4 x + h5 y + h6) / (h7 x + h8 y + 1)
-    Multiplying by the denominator gives two LINEAR equations in h1..h8:
-        h1 x + h2 y + h3 - h7 u x - h8 u y = u
-        h4 x + h5 y + h6 - h7 v x - h8 v y = v
-    4 pairs -> 8 equations -> exact solution. More pairs -> least squares.
-
-    The system is solved on NORMALIZED points (see _normalizing_transform) and the
-    result is converted back:  H = Td^-1 Hn Ts.
-    Raises CalibrationError if the points are degenerate (e.g. 3 of 4 aligned).
+    ONE implementation for the whole project (DLT + Hartley normalization + SVD). This
+    wrapper only turns its ValueError into a CalibrationError, which is what the
+    calibration procedure knows how to report.
     """
-    src = np.asarray(src, dtype=float).reshape(-1, 2)
-    dst = np.asarray(dst, dtype=float).reshape(-1, 2)
-    if len(src) != len(dst) or len(src) < 4:
-        raise ValueError("need at least 4 matching points")
-    if not (np.all(np.isfinite(src)) and np.all(np.isfinite(dst))):
-        raise CalibrationError("non-finite point coordinates")
-
-    Ts, Td = _normalizing_transform(src), _normalizing_transform(dst)
-    s, d = (
-        apply_homography(Ts, src),
-        apply_homography(Td, dst),
-    )  # Ts, Td are affine: w = 1
-
-    A = np.zeros((2 * len(s), 8))
-    b = np.zeros(2 * len(s))
-    for i, ((x, y), (u, v)) in enumerate(zip(s, d)):
-        A[2 * i] = [x, y, 1, 0, 0, 0, -u * x, -u * y]
-        A[2 * i + 1] = [0, 0, 0, x, y, 1, -v * x, -v * y]
-        b[2 * i], b[2 * i + 1] = u, v
-    h, _, rank, _ = np.linalg.lstsq(A, b, rcond=None)
-    if rank < 8:
-        raise CalibrationError(
-            "degenerate point configuration (points aligned or repeated)"
-        )
-
-    Hn = np.append(h, 1.0).reshape(3, 3)
-    H = np.linalg.inv(Td) @ Hn @ Ts
-    if not np.all(np.isfinite(H)) or abs(H[2, 2]) < 1e-12:
-        raise CalibrationError("homography is not finite")
-    return H / H[2, 2]
+    try:
+        return _estimate_homography(src, dst)
+    except ValueError as exc:
+        raise CalibrationError(str(exc)) from exc
 
 
 def homography_is_proper(H: FloatArray, points: FloatArray) -> bool:
@@ -154,7 +97,7 @@ def homography_is_proper(H: FloatArray, points: FloatArray) -> bool:
     return bool(np.all(np.abs(w) > 1e-9) and (np.all(w > 0) or np.all(w < 0)))
 
 
-def reprojection_error(H: FloatArray, src: FloatArray, dst: FloatArray) -> float:
+def rms_reprojection_error(H: FloatArray, src: FloatArray, dst: FloatArray) -> float:
     """RMS distance (in destination units) between H(src) and dst."""
     diff = apply_homography(H, src) - np.asarray(dst, dtype=float).reshape(-1, 2)
     return float(np.sqrt((diff**2).sum(axis=1).mean()))
@@ -196,14 +139,6 @@ def order_corners(pts: FloatArray) -> FloatArray | None:
     if len(set(idx)) != 4:
         return None
     return pts[idx]
-
-
-def board_corners(spec: BoardSpec) -> FloatArray:
-    """The 4 corners of the board coordinate system (TL, TR, BR, BL)."""
-    return np.array(
-        [[0, 0], [spec.width, 0], [spec.width, spec.height], [0, spec.height]],
-        dtype=float,
-    )
 
 
 # =============================================================================
@@ -612,17 +547,18 @@ def compute_calibration(
     H_cam_to_proj = estimate_homography(pattern_cam, pattern_proj)
     if not homography_is_proper(H_cam_to_proj, pattern_cam):
         raise CalibrationError("camera -> projector homography is degenerate")
-    proj_err = reprojection_error(H_cam_to_proj, pattern_cam, pattern_proj)
+    proj_err = rms_reprojection_error(H_cam_to_proj, pattern_cam, pattern_proj)
 
     # do the 4 board corners fall inside the projected image?
     board_in_proj = apply_homography(H_cam_to_proj, board_quad_cam)
     pw, ph = projector_size
+    tol = 0.5  # half a pixel: a corner exactly on the projector border still counts
     covers = bool(
         np.all(
-            (board_in_proj[:, 0] >= 0)
-            & (board_in_proj[:, 0] <= pw - 1)
-            & (board_in_proj[:, 1] >= 0)
-            & (board_in_proj[:, 1] <= ph - 1)
+            (board_in_proj[:, 0] >= -tol)
+            & (board_in_proj[:, 0] <= pw - 1 + tol)
+            & (board_in_proj[:, 1] >= -tol)
+            & (board_in_proj[:, 1] <= ph - 1 + tol)
         )
     )
 
@@ -653,7 +589,7 @@ def validate_mapping(result: CalibrationResult) -> dict[str, float]:
     closed-loop check below (project dots, see them, map them).
     """
     spec = result.board_spec
-    corner_err = reprojection_error(
+    corner_err = rms_reprojection_error(
         result.H_cam_to_board, result.board_quad_cam, board_corners(spec)
     )
 
@@ -668,7 +604,7 @@ def validate_mapping(result: CalibrationResult) -> dict[str, float]:
         ) from exc
     diag_cross = q[0] + t * (q[2] - q[0])
     center_cam = apply_homography(
-        result.H_board_to_cam, [[spec.width / 2, spec.height / 2]]
+        result.H_board_to_cam, [[(spec.width - 1) / 2, (spec.height - 1) / 2]]
     )[0]
     center_err = float(np.linalg.norm(diag_cross - center_cam))
 
@@ -780,8 +716,8 @@ def make_validation_pattern(
     """
     spec = result.board_spec
     gx, gy = grid
-    xs = np.linspace(margin, 1 - margin, gx) * spec.width
-    ys = np.linspace(margin, 1 - margin, gy) * spec.height
+    xs = np.linspace(margin, 1 - margin, gx) * (spec.width - 1)
+    ys = np.linspace(margin, 1 - margin, gy) * (spec.height - 1)
     board_pts = np.array([[x, y] for y in ys for x in xs], dtype=float)
     proj_pts = apply_homography(result.H_board_to_proj, board_pts)
 
@@ -852,7 +788,7 @@ def save_calibration(
 ) -> None:
     """Write the calibration atomically (a crash never leaves a half-written file)."""
     data = {
-        "version": 1,
+        "version": 2,  # 2 = corners at (W-1, H-1)
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "board_spec": [result.board_spec.width, result.board_spec.height],
         "camera_size": list(result.camera_size),
@@ -877,6 +813,8 @@ def load_calibration(path: str | Path = DEFAULT_CALIBRATION_PATH) -> Calibration
     text = Path(path).read_text()  # FileNotFoundError propagates on purpose
     try:
         d = json.loads(text)
+        if d.get("version") != 2:
+            raise ValueError("old file format (version != 2): calibrate again")
         result = CalibrationResult(
             board_spec=BoardSpec(*d["board_spec"]),
             camera_size=tuple(d["camera_size"]),

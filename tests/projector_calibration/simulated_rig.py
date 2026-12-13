@@ -52,7 +52,7 @@ class SimulatedRig:
         self.board_quad = np.asarray(board_quad, float)
         self.proj_size = proj_size
         pw, ph = proj_size
-        proj_corners = np.array([[0, 0], [pw, 0], [pw, ph], [0, ph]], float)
+        proj_corners = np.array([[0, 0], [pw - 1, 0], [pw - 1, ph - 1], [0, ph - 1]], float)
         self.H_proj_to_cam = homography_from(proj_corners, proj_quad)
         self.H_proj_to_cam_late = homography_from(
             proj_corners, np.asarray(proj_quad, float) + drift_px
@@ -108,7 +108,7 @@ class SimulatedRig:
     def board_to_cam(self, board_pts, board_size=(1280, 720)):
         w, h = board_size
         H = homography_from(
-            np.array([[0, 0], [w, 0], [w, h], [0, h]], float), self.board_quad
+            np.array([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], float), self.board_quad
         )
         p = (
             np.hstack([np.asarray(board_pts, float), np.ones((len(board_pts), 1))])
