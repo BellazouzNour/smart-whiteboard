@@ -111,7 +111,7 @@ def board_only_calibration(camera, board: BoardSpec, intr, args) -> int:
         quad = pick_board_corners(frame.image) if frame is not None else None
     else:
         stable, quad = StableQuad(15, 3.0), None
-        for _ in range(300):
+        while True:
             frame = camera.read()
             if frame is None:
                 break
@@ -119,10 +119,14 @@ def board_only_calibration(camera, board: BoardSpec, intr, args) -> int:
             view = frame.image.copy()
             if found is not None:
                 cv2.polylines(view, [np.round(found).astype(np.int32).reshape(-1, 1, 2)], True, (0, 255, 0), 2)
-            cv2.putText(view, "looking for the board (Q = quit)", (10, 30),
+            cv2.putText(view, "SPACE = take the green outline  |  Q = quit", (10, 30),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
             cv2.imshow("board calibration (camera view)", view)
-            if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
+            key = cv2.waitKey(1) & 0xFF
+            if key in (ord("q"), 27):
+                break
+            if key == ord(" ") and found is not None:
+                quad = found
                 break
             quad = stable.push(found)
             if quad is not None:

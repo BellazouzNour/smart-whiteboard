@@ -61,21 +61,29 @@ def main(argv=None) -> int:
             image = frame.image
             size = (image.shape[1], image.shape[0])
             gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-            corners = find_chessboard(gray, PATTERN)
+            # fast preview: half-size image, and give up quickly when there is no chessboard
+            small = cv2.resize(gray, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+            found, preview = cv2.findChessboardCorners(
+                small, PATTERN,
+                cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE | cv2.CALIB_CB_FAST_CHECK)
             view = image.copy()
             if show_fixed and undistorter is not None:
                 view = undistorter.apply(view)
-            elif corners is not None:
-                cv2.drawChessboardCorners(view, PATTERN, corners.astype(np.float32).reshape(-1, 1, 2), True)
-            msg = f"views: {len(views)} (need 10+)  |  pattern {'FOUND' if corners is not None else 'not found'}"
+            elif found:
+                cv2.drawChessboardCorners(view, PATTERN, preview * 2, True)
+            msg = f"views: {len(views)} (need 10+)  |  pattern {'FOUND' if found else 'not found'}"
             cv2.putText(view, msg, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
             cv2.imshow("camera calibration", view)
             key = cv2.waitKey(1) & 0xFF
             if key == ord("q"):
                 break
-            if key == ord(" ") and corners is not None:
-                views.append(corners)
-                print(f"view {len(views)} taken")
+            if key == ord(" "):
+                corners = find_chessboard(gray, PATTERN)   # precise detection, full resolution
+                if corners is None:
+                    print("not captured: the whole chessboard is not detected")
+                else:
+                    views.append(corners)
+                    print(f"view {len(views)} taken")
             if key == ord("c"):
                 try:
                     intr = calibrate_intrinsics(views, PATTERN, size)
