@@ -25,7 +25,8 @@ class CameraConfig:
     width: int = 1280
     height: int = 720
     fps: int = 30
-    mirror: bool = False  # flip each frame left-right (selfie view); keep False for calibration and mapping
+    # flip each frame left-right (selfie view); keep False for calibration and mapping
+    mirror: bool = False
 
 
 @dataclass(frozen=True)
@@ -35,18 +36,6 @@ class Frame:
     image: NDArray[np.uint8]  # shape (H, W, 3), BGR (OpenCV order)
     timestamp: float  # seconds, monotonic clock
     index: int  # frame counter, starts at 0
-
-
-class FrameSource(Protocol):
-    """Contract: anything with read() and release() can feed the pipeline.
-
-    OpenCVCamera satisfies it, and so can a fake camera used in tests.
-    """
-
-    def read(self) -> Frame | None:  # None = no more frames / camera lost
-        ...
-
-    def release(self) -> None: ...
 
 
 class OpenCVCamera:
@@ -75,11 +64,7 @@ class OpenCVCamera:
             int(self._cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
         )
         self.actual_fps: float = float(self._cap.get(cv2.CAP_PROP_FPS))
-        log.info(
-            "Camera opened: source=%r, requested %dx%d@%d, got %dx%d@%.1f",
-            self.config.source, self.config.width, self.config.height, self.config.fps,
-            self.actual_size[0], self.actual_size[1], self.actual_fps,
-        )
+        
 
         self._index = 0  # counter of frames delivered so far
 
