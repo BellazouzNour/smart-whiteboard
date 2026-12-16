@@ -421,6 +421,11 @@ class AnnotView(QWidget):
         self._reset_stroke()
         self.update()
 
+    def _outside_page(self, pos: QPointF) -> bool:
+        """True when the view point `pos` is not on the page itself."""
+        p, s = self._to_page(pos), self.surface.size()
+        return not (0 <= p.x() <= s.width() and 0 <= p.y() <= s.height())
+
     # ------------------------------------------------------------------ mouse
     def mousePressEvent(self, e) -> None:
         self.pressed.emit()
@@ -429,6 +434,13 @@ class AnnotView(QWidget):
         self.setFocus()
         pos, btn = e.position(), e.button()
         if self.presenting:  # the remote: left = next, right = previous
+            if btn == Qt.MouseButton.LeftButton:
+                self.stepRequested.emit(1)
+            elif btn == Qt.MouseButton.RightButton:
+                self.stepRequested.emit(-1)
+            return
+        if self.wheel_pages and not self._active and self._editor is None and self._outside_page(pos):
+            # course viewer: a click BESIDE the page turns the page (left = next, right = previous)
             if btn == Qt.MouseButton.LeftButton:
                 self.stepRequested.emit(1)
             elif btn == Qt.MouseButton.RightButton:

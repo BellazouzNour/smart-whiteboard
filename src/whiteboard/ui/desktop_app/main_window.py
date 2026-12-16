@@ -67,6 +67,7 @@ class MainWindow(QMainWindow):
 
         viewer = self.pages["courses"].viewer
         viewer.presentRequested.connect(self.start_presentation)
+        viewer.exitRequested.connect(self.stop_presentation)
         viewer.view.stepRequested.disconnect()
         viewer.view.stepRequested.connect(self.step_course)
 
@@ -118,7 +119,8 @@ class MainWindow(QMainWindow):
         self.apply_options()
 
     def toggle_theme(self) -> None:
-        self.set_option("theme", "Blue" if self.values["theme"] == "White" else "White")
+        names = list(THEMES)  # White -> Blue -> Dark -> White
+        self.set_option("theme", names[(names.index(self.values["theme"]) + 1) % len(names)])
 
     def apply_options(self) -> None:
         t = THEMES[self.values["theme"]]

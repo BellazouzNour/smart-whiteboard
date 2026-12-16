@@ -183,6 +183,7 @@ class CourseViewer(QWidget):
 
     closed = pyqtSignal()
     presentRequested = pyqtSignal()
+    exitRequested = pyqtSignal()  # the Exit button of the full-screen presentation
 
     def __init__(self) -> None:
         super().__init__()
@@ -194,6 +195,7 @@ class CourseViewer(QWidget):
         self.view.wheel_pages = True
         self.view.stepRequested.connect(self.step)
         self.view.zoomChanged.connect(self._on_zoom)
+        self.view.setToolTip("Click beside the page: left = next page, right = previous page")
         self.tools = InkBar(self.view)
 
         # --- top bar: back, title, page controls, zoom, find, present
@@ -272,6 +274,12 @@ class CourseViewer(QWidget):
         lay.addLayout(right, 1)
         self.grid = PageGrid(self)
         self.grid.picked.connect(self.go)
+        # Exit button, floating over the slide: only visible in full screen
+        self.exit_btn = mk("Exit", "close", "primary", tip="Leave the full screen (Esc)")
+        self.exit_btn.setParent(self)
+        self.exit_btn.setMinimumSize(120, 48)
+        self.exit_btn.clicked.connect(self.exitRequested.emit)
+        self.exit_btn.hide()
 
     # ------------------------------------------------------------------ pages
     def open_source(self, source: Source) -> None:
@@ -367,12 +375,20 @@ class CourseViewer(QWidget):
         self.view.presenting = on
         self.view.surround = QColor("#0B1220") if on else QColor(theme.cur().surround)
         self.view.fit()
+        self.exit_btn.setVisible(on)
+        self._place_exit()
         if on:
-            self.view.toast("Left click: next    Right click: previous    Esc: exit", 3200)
+            self.view.toast("Left click: next    Right click: previous    Exit button: top right", 3200)
+
+    def _place_exit(self) -> None:
+        w = max(self.exit_btn.sizeHint().width(), 120)
+        self.exit_btn.setGeometry(self.width() - w - 20, 16, w, 48)
+        self.exit_btn.raise_()
 
     def resizeEvent(self, e) -> None:
         super().resizeEvent(e)
         self.grid.reposition()
+        self._place_exit()
 
 
 class CoursesPage(QStackedWidget):

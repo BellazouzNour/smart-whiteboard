@@ -1,8 +1,10 @@
 """Graphs page: curves, histogram, bars, scatter. NumPy computes and draws the pixels;
 Qt is used only for the text and the widgets."""
 import ast
+import csv
 import re
 from functools import partial
+from pathlib import Path
 
 import numpy as np
 from PyQt6.QtCore import QRectF, Qt
@@ -13,6 +15,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QVBoxLayout,
     QWidget,
+    QFileDialog,
 )
 
 from whiteboard.common.drawing import fill_rect
@@ -31,7 +34,84 @@ KINDS = {  # name: (field layout, example, help)
     "Histogram": ("123", "8 12 9 15 11 12 10 14 12", "values separated by spaces"),
     "Bars": ("abc", "A=12; B=7; C=15", "name=value, separated by ;"),
     "Scatter": ("123", "1,2; 2,3.5; 3,3; 4,5", "x,y pairs separated by ;"),
+    "Lines": ("123", "1,2,5; 2,3,4; 3,3.5,2", "x,y1,y2,y3 rows separated by ; (up to 3 series)"),
 }
+MAX_ROWS = 300  # a file longer than this is cut (the screen could not show more anyway)
+
+
+# ----------------------------------------------------------------------------- data files
+def _number(cell) -> float | None:
+    """A cell as a number ('3,5' and '3.5' are both accepted), or None if it is text."""
+    if isinstance(cell, (int, float)) and not isinstance(cell, bool):
+        return float(cell)
+    try:
+        return float(str(cell).strip().replace(",", "."))
+    except ValueError:
+        return None
+
+
+def read_table(path: Path) -> list[list]:
+    """Rows of a .csv (comma, semicolon or tab) or of the first sheet of an .xlsx file."""
+    suffix = path.suffix.lower()
+    if suffix in (".xlsx", ".xlsm"):
+        try:
+            from openpyxl import load_workbook
+        except ImportError:
+            raise ValueError("Excel support is missing: pip install openpyxl") from None
+        book = load_workbook(path, read_only=True, data_only=True)
+        rows = [list(r) for r in book.worksheets[0].iter_rows(values_only=True)]
+        book.close()
+    elif suffix in (".csv", ".txt", ".tsv"):
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        try:
+            dialect = csv.Sniffer().sniff(text[:2048], delimiters=",;\t")
+        except csv.Error:
+            dialect = csv.excel
+        rows = list(csv.reader(text.splitlines(), dialect))
+    else:
+        raise ValueError("Choose a .csv or .xlsx file (an old .xls must be saved as .xlsx)")
+    rows = [[("" if c is None else c) for c in r] for r in rows if any(str(c).strip() for c in r if c is not None)]
+    if not rows:
+        raise ValueError("The file is empty")
+    return rows
+
+
+def table_to_graph(rows: list[list]) -> tuple[str, str, list[str]]:
+    """Choose the graph that fits the table; return (kind, data text, series names).
+
+    1 number column            -> Histogram       label + 1 number column -> Bars
+    2 number columns (x, y)    -> Scatter         3 or 4 number columns   -> Lines (x, y1..y3)
+    The first row is a header when it contains text above numbers.
+    """
+    width = max(len(r) for r in rows)
+    rows = [list(r) + [""] * (width - len(r)) for r in rows]
+    header = None
+    if any(_number(c) is None for c in rows[0]) and len(rows) > 1:
+        header, rows = [str(c).strip() for c in rows[0]], rows[1:]
+    rows = rows[:MAX_ROWS]
+    is_num = [all(_number(r[j]) is not None for r in rows if str(r[j]).strip()) and
+              any(str(r[j]).strip() for r in rows) for j in range(width)]
+    numeric = [j for j in range(width) if is_num[j]]
+    text_cols = [j for j in range(width) if not is_num[j]]
+    name = lambda j: (header[j] if header and header[j] else f"column {j + 1}")  # noqa: E731
+    if text_cols and numeric:  # label + value
+        lab, val = text_cols[0], numeric[0]
+        items = [f"{str(r[lab]).strip().replace(';', ' ').replace('=', ' ')}={_number(r[val])}"
+                 for r in rows if _number(r[val]) is not None]
+        return "Bars", "; ".join(items), [name(val)]
+    if len(numeric) == 1:
+        values = [_number(r[numeric[0]]) for r in rows if _number(r[numeric[0]]) is not None]
+        return "Histogram", " ".join(f"{v:g}" for v in values), [name(numeric[0])]
+    if len(numeric) == 2:
+        pts = [f"{_number(r[numeric[0]]):g},{_number(r[numeric[1]]):g}" for r in rows
+               if _number(r[numeric[0]]) is not None and _number(r[numeric[1]]) is not None]
+        return "Scatter", "; ".join(pts), [name(numeric[1])]
+    if 3 <= len(numeric) <= 4:
+        cols = numeric
+        pts = [",".join(f"{_number(r[j]):g}" for j in cols) for r in rows
+               if all(_number(r[j]) is not None for j in cols)]
+        return "Lines", "; ".join(pts), [name(j) for j in cols[1:]]
+    raise ValueError("Cannot choose a graph: use 1 to 4 number columns (plus an optional label column)")
 
 
 def evaluate(text: str, x: np.ndarray) -> np.ndarray:
@@ -55,7 +135,7 @@ def evaluate(text: str, x: np.ndarray) -> np.ndarray:
         return np.broadcast_to(walk(ast.parse(text, mode="eval").body), x.shape)
 
 
-def plot(kind: str, data: str, lo: str, hi: str, bins: str) -> QImage:
+def plot(kind: str, data: str, lo: str, hi: str, bins: str, series_names: list[str] | None = None) -> QImage:
     img = np.full((H, W, 3), 255, np.uint8)
     names, series = [], []
     if kind == "Curves":
@@ -71,11 +151,15 @@ def plot(kind: str, data: str, lo: str, hi: str, bins: str) -> QImage:
         p, q = np.percentile(ys, [3, 97])
         if d - c > 10 * (q - p) > 0:  # asymptotes: ignore the extreme values
             c, d = p, q
-    elif kind == "Scatter":
+    elif kind in ("Scatter", "Lines"):
         pts = np.array([[float(v) for v in s.split(",")] for s in data.split(";") if s.strip()])
-        if pts.ndim != 2 or pts.shape[1] != 2:
-            raise ValueError("Write pairs like 1,2; 3,4")
-        (a, c), (b, d) = pts.min(0), pts.max(0)
+        if pts.ndim != 2 or pts.shape[1] < 2 or (kind == "Scatter" and pts.shape[1] != 2) or pts.shape[1] > 4:
+            raise ValueError("Write pairs like 1,2; 3,4" if kind == "Scatter" else "Write rows like 1,2,5; 2,3,4")
+        if kind == "Lines":
+            pts = pts[np.argsort(pts[:, 0])]
+            names = list(series_names or [f"y{j}" for j in range(1, pts.shape[1])])
+        a, b = pts[:, 0].min(), pts[:, 0].max()
+        c, d = pts[:, 1:].min(), pts[:, 1:].max()
     else:
         if kind == "Histogram":
             v = np.array([float(s) for s in re.split(r"[;\s]+", data.strip())])
@@ -122,9 +206,14 @@ def plot(kind: str, data: str, lo: str, hi: str, bins: str) -> QImage:
                 u, v = s[i], s[i + 1]
                 if np.isfinite([u, v]).all() and c <= u <= d and c <= v <= d:
                     draw_line(img, (X(x[i]), Y(u)), (X(x[i + 1]), Y(v)), color, 5)
-    elif kind == "Scatter":
-        for px, py in pts:
-            draw_disk(img, (X(px), Y(py)), 9, COLORS[0])
+    elif kind in ("Scatter", "Lines"):
+        for j in range(1, pts.shape[1]):
+            color = COLORS[(j - 1) % len(COLORS)]
+            if kind == "Lines":
+                for i in range(len(pts) - 1):
+                    draw_line(img, (X(pts[i, 0]), Y(pts[i, j])), (X(pts[i + 1, 0]), Y(pts[i + 1, j])), color, 5)
+            for px, py in zip(pts[:, 0], pts[:, j]):
+                draw_disk(img, (X(px), Y(py)), 9 if kind == "Scatter" else 7, color)
     else:
         step = (b - a) / len(heights)
         gap = 2 if kind == "Histogram" else int((W - L - R) / len(heights) * 0.15)
@@ -145,10 +234,10 @@ def plot(kind: str, data: str, lo: str, hi: str, bins: str) -> QImage:
     p.setPen(QColor("#1B2B44"))
     for rect, text, align in texts:
         p.drawText(rect, align, text)
-    if kind == "Curves":
-        for i, name in enumerate(names):
+    if kind in ("Curves", "Lines"):
+        for i, name in enumerate(names[:3]):
             p.setPen(QColor(*COLORS[i]))
-            p.drawText(L + 20 + i * 450, 40, "y = " + name)
+            p.drawText(L + 20 + i * 450, 40, ("y = " if kind == "Curves" else "") + name)
     p.end()
     return out
 
@@ -157,6 +246,7 @@ class GraphsPage(QWidget):
     def __init__(self, view, tools: list, mk, surface_cls) -> None:
         super().__init__()
         self.view, self.surface_cls, self.kind = view, surface_cls, "Curves"
+        self.series_names: list[str] = []  # column names of an imported file
         view.placeholder = "Choose a graph type, enter the data, then press Plot"
         lay = QVBoxLayout(self)
         lay.setContentsMargins(18, 16, 18, 16)
@@ -169,6 +259,9 @@ class GraphsPage(QWidget):
             group.addButton(btn)
             top.addWidget(btn)
         top.addStretch(1)
+        imp = mk("Import CSV / Excel", "import")
+        imp.clicked.connect(self.import_file)
+        top.addWidget(imp)
         for w in tools:
             top.addWidget(w)
         lay.addLayout(top)
@@ -195,6 +288,7 @@ class GraphsPage(QWidget):
 
     def select(self, name: str, _checked: bool = False) -> None:
         self.kind = name
+        self.series_names = []
         self.data.kb_layout, example, tip = KINDS[name]
         self.data.setText(example)
         self.data.setPlaceholderText(tip)
@@ -205,12 +299,32 @@ class GraphsPage(QWidget):
 
     def draw(self) -> None:
         try:
-            img = plot(self.kind, self.data.text(), self.lo.text(), self.hi.text(), self.bins.text())
+            img = plot(self.kind, self.data.text(), self.lo.text(), self.hi.text(), self.bins.text(),self.series_names)
         except Exception as error:  # typing mistakes must not stop the lesson
             self.error.setText(f"Cannot plot: {error}")
             return
         self.error.setText("")
         self.view.set_surface(self.surface_cls(lambda: img), rotation=0)
+
+    def import_file(self) -> None:
+        """Read a .csv / .xlsx file, choose the graph that fits its columns and plot it."""
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import data", "", "Data files (*.csv *.xlsx *.xlsm *.txt);;All files (*)")
+        if not path:
+            return
+        try:
+            rows = read_table(Path(path))
+            kind, text, names = table_to_graph(rows)
+        except Exception as error:
+            self.error.setText(f"Cannot import {Path(path).name}: {error}")
+            return
+        self.select(kind)
+        self.buttons[kind].setChecked(True)
+        self.data.setText(text)
+        self.series_names = names
+        self.draw()
+        if not self.error.text():
+            self.error.setText(f"{Path(path).name}: shown as {kind.lower()}")
 
     def reset(self) -> None:
         self.buttons["Curves"].setChecked(True)

@@ -42,7 +42,12 @@ BLUE = Theme(
     border="#BCD1EF", text="#15305A", muted="#58709A", accent="#3A82F7", accent_dark="#2B6AD6",
     accent_text="#FFFFFF", hover="#DAE9FE", soft="#C9DFFF", surround="#D3E3FA",
 )
-THEMES = {"White": WHITE, "Blue": BLUE}
+DARK = Theme(
+    "Dark", bg="#0F1623", bar="#141C2C", card="#1B2538", tile="#182133", panel="#141C2C",
+    border="#2A3750", text="#E6ECF7", muted="#93A3BF", accent="#4C8DFF", accent_dark="#3A74DB",
+    accent_text="#FFFFFF", hover="#243250", soft="#2B3E66", surround="#0A0F1A",
+)
+THEMES = {"White": WHITE, "Blue": BLUE, "Dark": DARK}
 
 _current = [WHITE]
 
@@ -100,6 +105,11 @@ QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 2px; }}
 QScrollBar::handle:horizontal {{ background: {t.border}; border-radius: 4px; min-width: 36px; }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
 QToolTip {{ background: {t.text}; color: {t.bg}; border: none; padding: 6px 8px; }}
+QDialog, QMessageBox {{ background: {t.bg}; }}
+QMenu {{ background: {t.card}; border: 1px solid {t.border}; }}
+QMenu::item:selected {{ background: {t.hover}; }}
+QAbstractItemView {{ background: {t.card}; color: {t.text}; selection-background-color: {t.soft};
+    selection-color: {t.text}; }}
 """
 
 
